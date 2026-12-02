@@ -79,7 +79,14 @@ body.nodb #v-in>*:not(.top):not(#db-setup){display:none!important}
     <div class="top"><div><p class="hello" id="h-name"></p><p class="sub">Your name is on every banner, watermark and video you make.</p></div>
       <div class="row"><button type="button" class="btn" id="vs-open"><i class="ti ti-movie" aria-hidden="true"></i> Video Studio</button><button type="button" class="btn alt" id="b-rename">Change name</button><button type="button" class="btn alt" id="b-out">Log out</button></div></div>
     <div class="panel" id="db-setup" style="margin-bottom:12px"><h2>Step 1: connect your own free database</h2>
-      <div class="empty" style="line-height:1.6;margin-bottom:8px">Your posts, pictures, contacts and banner are stored in <b>your own</b> free Supabase database, so nothing is shared and nothing gets locked. You do this once (about 5 minutes).</div>
+      <div class="panel" style="margin:0 0 12px;border:1px solid #2b6"><h3 style="margin:0 0 6px">Easy way (1 minute)</h3>
+      <div class="empty" style="line-height:1.7">1. Sign up free at <b>supabase.com</b> and press <b>New project</b> (wait until it is ready).<br>2. Open <b>supabase.com/dashboard/account/tokens</b> → <b>Generate new token</b> → copy it.<br>3. Paste it here and press the button. We set up everything for you. The token is used once and never saved.</div>
+      <input id="db-tok" type="password" placeholder="Supabase access token (sbp_...)" autocomplete="off" style="margin-top:6px">
+      <select id="db-pick" class="hidden" style="margin-top:6px"></select>
+      <div class="row" style="margin-top:8px"><button type="button" class="btn" id="db-auto">Set up for me</button></div><div class="cn-err" id="db-aerr"></div>
+      <div class="empty" style="margin-top:8px">Or do it by hand below:</div>
+    </div>
+    <div class="empty" style="line-height:1.6;margin-bottom:8px">Your posts, pictures, contacts and banner are stored in <b>your own</b> free Supabase database, so nothing is shared and nothing gets locked. You do this once (about 5 minutes).</div>
       <div class="empty" style="line-height:1.7">1. Go to <b>supabase.com</b>, sign up (free) and press <b>New project</b>. Choose any name and a password you will remember.<br>2. When the project is ready, open <b>SQL Editor</b> → <b>New query</b>. Press the button below to copy the setup SQL, paste it there and press <b>Run</b>. It must say "Success".<br>3. Open <b>Project Settings → API</b>. Copy the <b>Project URL</b>, the <b>anon (publishable)</b> key and the <b>service_role (secret)</b> key into the boxes below.</div>
       <div class="row" style="margin:8px 0"><button type="button" class="btn alt" id="db-copy">Copy setup SQL</button><button type="button" class="btn alt" id="db-show">Show it</button></div>
       <textarea id="db-sql" rows="6" readonly class="hidden" style="font-size:.72rem"></textarea>
@@ -210,7 +217,7 @@ create policy bm_files on storage.objects for all to anon, authenticated
     U=user;const sql=SQL(user.id);$('db-sql').value=sql;
     $('db-copy').onclick=async()=>{try{await navigator.clipboard.writeText(sql);showToast('Copied. Paste it in Supabase SQL Editor.');}catch(e){$('db-sql').classList.remove('hidden');$('db-sql').select();showToast('Select all and copy the text.','error');}};
     $('db-show').onclick=()=>$('db-sql').classList.toggle('hidden');
-    $('db-go').onclick=connect;
+    $('db-go').onclick=connect;$('db-auto').onclick=auto;
     const r=await sb.from('creator_dbs').select('*').maybeSingle();row=r.data||null;
     if(!row){const ca=await sb.from('central_access').select('user_id').maybeSingle();
       if(ca.data){sbd=sb;document.body.classList.remove('nodb');$('db-setup').classList.add('hidden');$('db-ok').innerHTML='Using the main Buza Media database (full access).';$('db-ok').classList.remove('hidden');if(!started){started=true;DASH.start(user);BN.start(user);CN.start();}return;}
@@ -223,6 +230,20 @@ create policy bm_files on storage.objects for all to anon, authenticated
     $('db-off').onclick=async e=>{e.preventDefault();if(!confirm('Disconnect your database? Your data stays in it, but posting from this site stops until you connect again.'))return;await sb.functions.invoke('creator-db',{body:{action:'remove'}});location.reload();};
     $('db-mig').onclick=async e=>{e.preventDefault();migrate();};
     if(!started){started=true;DASH.start(user);BN.start(user);CN.start();}
+  }
+  async function auto(){
+    const b=$('db-auto'),e=$('db-aerr');e.textContent='';const tok=$('db-tok').value.trim();
+    if(!tok){e.textContent='Paste the token first.';return;}
+    b.disabled=true;b.textContent='Setting up… (up to 1 minute)';
+    try{const body={action:'auto',token:tok};const pk=$('db-pick');if(!pk.classList.contains('hidden')&&pk.value)body.ref=pk.value;
+      const r=await sb.functions.invoke('creator-db',{body});
+      let msg=r.error?'Could not set up.':'';if(r.error){try{const j=await r.error.context.json();msg=j.error||msg;}catch(x){}}
+      if(!msg&&r.data&&r.data.error)msg=r.data.error;
+      if(msg){e.textContent=msg;return;}
+      if(r.data&&r.data.choose){pk.innerHTML=r.data.choose.map(p=>'<option value="'+String(p.ref).replace(/[^a-z0-9]/g,'')+'">'+String(p.name||p.ref).replace(/[<>&"]/g,'')+' ('+String(p.status||'').replace(/[<>&"]/g,'')+')</option>').join('');pk.classList.remove('hidden');e.textContent='Choose the project to use, then press the button again.';return;}
+      $('db-tok').value='';showToast('Your database is ready.');await boot(U);}
+    catch(x){e.textContent=String(x.message||x).slice(0,160);}
+    finally{b.disabled=false;b.textContent='Set up for me';}
   }
   async function connect(){
     const b=$('db-go');$('db-err').textContent='';const v={db_url:$('db-url').value.trim(),anon_key:$('db-anon').value.trim(),service_key:$('db-svc').value.trim()};
