@@ -73,6 +73,7 @@
   var BR1100={logo:[30,30,190,130],lt:[42,55,330,70],tab:[55,1079,520,70],foot:[60,1472,980,83],bg:'#1f64fd',fs:56};
   var BANS=[
     {id:'buza',name:'Buza Media',src:'frame-buza.png',W:1810,H:2560,area:{x:9,y:8,w:1793,h:1846},box:{x:181,y:1949,w:1455,h:339},br:{logo:[55,55,300,200],lt:[68,95,560,100],tab:[150,1765,780,110],foot:[100,2424,1610,136],bg:'#1f65fb',fs:92}},
+    {id:'xmas',name:'Buza Christmas',src:'frame-buza-christmas.png',W:1810,H:2560,area:{x:9,y:8,w:1793,h:1846},box:{x:181,y:1949,w:1455,h:339},br:{logo:[55,55,300,200],lt:[68,95,560,100],tab:[150,1765,780,110],foot:[100,2424,1610,136],bg:'#1f65fb',fs:92}},
     {id:'newsong',name:'New Song',src:'frame-newsong.png',W:1100,H:1555,area:{x:9,y:7,w:1084,h:1122},box:{x:110,y:1184,w:884,h:206},br:BR1100},
     {id:'stars',name:'Football Stars',src:'frame-stars.png',W:1100,H:1555,area:{x:9,y:7,w:1084,h:1122},box:{x:110,y:1184,w:884,h:206},br:BR1100},
     {id:'custom',name:'Buza Media + your label',src:'frame-custom.png',W:1100,H:1555,area:{x:9,y:7,w:1084,h:1122},box:{x:110,y:1184,w:884,h:206},tab:{x:26,y:1012,w:452,h:55},br:BR1100}
