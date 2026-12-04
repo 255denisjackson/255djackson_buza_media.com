@@ -103,7 +103,7 @@ ${a.hasImage ? `<img class="hero" src="${esc(a.image)}" alt="${esc(a.title)}" wi
 ${paras}
 <a class="btn" href="${SITE}?a=${a.code}">Soma kwenye Buza Media</a>
 </article></main>
-<footer><a href="${SITE}">Buza Media</a> · <a href="${SITE}privacy.html">Faragha</a> · <a href="${SITE}Terms.html">Masharti</a></footer>
+<footer><a href="${SITE}">Buza Media</a> · <a href="${SITE}privacy-policy.html">Faragha</a> · <a href="${SITE}terms-of-service.html">Masharti</a></footer>
 </body></html>`;
 }
 
@@ -116,8 +116,8 @@ for (const a of articles) { mkdirSync(`a/${a.code}`, { recursive: true }); write
 // ---------- sitemap.xml ----------
 const urls = [
   `<url><loc>${SITE}</loc><changefreq>hourly</changefreq><priority>1.0</priority></url>`,
-  `<url><loc>${SITE}privacy.html</loc><priority>0.2</priority></url>`,
-  `<url><loc>${SITE}Terms.html</loc><priority>0.2</priority></url>`,
+  `<url><loc>${SITE}privacy-policy.html</loc><priority>0.2</priority></url>`,
+  `<url><loc>${SITE}terms-of-service.html</loc><priority>0.2</priority></url>`,
   ...articles.filter((a) => a.indexable).map((a) => `<url><loc>${a.url}</loc><lastmod>${iso(a.pub)}</lastmod></url>`),
 ];
 writeFileSync('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`);
