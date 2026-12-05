@@ -52,7 +52,9 @@ Deno.serve(async (req) => {
       try { // tidy: delete uploads older than KEEP_DAYS
         const { data: old } = await db.storage.from(BUCKET).list('videos', { limit: 200 });
         const cutoff = Date.now() - KEEP_DAYS * 864e5;
-        const gone = (old ?? []).filter((o: any) => o.created_at && Date.parse(o.created_at) < cutoff).map((o: any) => 'videos/' + o.name);
+        const { data: wait } = await db.from('video_queue').select('path').in('status', ['queued', 'posting', 'processing']);
+        const keep = new Set((wait ?? []).map((w: any) => w.path)); // videos still waiting in the schedule are never deleted
+        const gone = (old ?? []).filter((o: any) => o.created_at && Date.parse(o.created_at) < cutoff && !keep.has('videos/' + o.name)).map((o: any) => 'videos/' + o.name);
         if (gone.length) await db.storage.from(BUCKET).remove(gone);
       } catch { /* cleanup is best effort */ }
       const path = `videos/${Date.now()}-${crypto.randomUUID().slice(0, 8)}.mp4`;

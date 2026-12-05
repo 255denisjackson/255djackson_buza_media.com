@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>YouTube connection — Buza Media</title>
+<meta name="description" content="Buza Media editors connect the Buza Media YouTube channel for scheduled uploads.">
+<meta name="robots" content="noindex">
+<link rel="canonical" href="https://255denisjackson.github.io/255djackson_buza_media.com/youtube.html">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+  :root{--blue:#2563EB;--blue-dark:#1D4ED8;--tint:#EFF4FF;--ink:#10131A;--soft:#4B5160;--bg:#F8F9FB;--white:#fff;--border:#E5E7EB;--ok:#136c2e;--okbg:#e3f8ea;--warn:#8a5a00;--warnbg:#fff4d6;--bad:#a4161a;--badbg:#fde8e8;--r:14px}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  header,footer{background:var(--white);border-bottom:1px solid var(--border)}
+  footer{border-top:1px solid var(--border);border-bottom:0;margin-top:2rem;text-align:center;padding:1.2rem 16px;font-size:.85rem}
+  .bar{max-width:760px;margin:0 auto;padding:.8rem 16px;display:flex;align-items:center;gap:.7rem;flex-wrap:wrap}
+  .bar img{width:40px;height:40px;border-radius:10px}
+  .bar b{font-size:1.05rem}
+  .bar nav{margin-left:auto;display:flex;gap:1rem;font-size:.85rem}
+  a{color:var(--blue);font-weight:600;text-decoration:none}
+  main{max-width:760px;margin:0 auto;padding:1.2rem 16px}
+  h1{font-size:1.5rem;margin:.2rem 0 .3rem}
+  .lead{color:var(--soft);margin:0 0 1.2rem}
+  .card{background:var(--white);border:1px solid var(--border);border-radius:var(--r);padding:1.1rem 1.1rem 1.2rem;margin-bottom:1rem;box-shadow:0 1px 2px rgba(16,19,26,.04)}
+  .card h2{font-size:1.05rem;margin:0 0 .5rem;display:flex;gap:.5rem;align-items:center}
+  .n{display:inline-grid;place-items:center;width:1.6rem;height:1.6rem;border-radius:50%;background:var(--blue);color:#fff;font-size:.85rem}
+  label{display:block;font-weight:600;font-size:.9rem;margin:.9rem 0 .3rem}
+  input[type=text],input[type=email],input[type=password],select,textarea{width:100%;padding:.7rem .8rem;border:1px solid #cfd4de;border-radius:10px;font:inherit;background:#fff;color:var(--ink)}
+  textarea{min-height:90px;resize:vertical}
+  button{font:inherit;font-weight:700;border:0;border-radius:10px;padding:.75rem 1.1rem;cursor:pointer;background:var(--blue);color:#fff}
+  button:hover:not(:disabled){background:var(--blue-dark)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  button.sec{background:#fff;color:var(--ink);border:1px solid #cfd4de}
+  .row{display:flex;gap:.7rem;flex-wrap:wrap;align-items:center}
+  .pill{display:inline-block;border-radius:999px;padding:.12rem .65rem;font-size:.75rem;font-weight:700}
+  .ok{background:var(--okbg);color:var(--ok)}.warn{background:var(--warnbg);color:var(--warn)}.bad{background:var(--badbg);color:var(--bad)}
+  .msg{border-radius:10px;padding:.7rem .9rem;margin-top:.8rem;font-size:.9rem}
+  .scopes{margin:.6rem 0 0;padding:0;list-style:none;font-size:.88rem}
+  .scopes li{padding:.45rem .7rem;border:1px solid var(--border);border-radius:10px;margin-bottom:.4rem;background:var(--tint)}
+  code{background:#eef1f7;border-radius:6px;padding:.05rem .35rem;font-size:.85em}
+  .acct{display:flex;gap:.8rem;align-items:center;margin:.2rem 0 .4rem}
+  #av:not([src]){display:none}
+  .acct img{width:48px;height:48px;border-radius:50%;object-fit:cover;background:#dde3ee}
+  .tg{display:flex;gap:.6rem;align-items:center;margin:.55rem 0}
+  .tg input{width:1.15rem;height:1.15rem}
+  .tg small{color:var(--soft)}
+  video{width:100%;max-height:340px;border-radius:12px;background:#000;margin-top:.6rem}
+  .hint{font-size:.82rem;color:var(--soft)}
+  .hide{display:none!important}
+</style>
+</head>
+<body>
+<header><div class="bar">
+  <img src="icon-192.png" alt="Buza Media logo"><b>Buza Media</b>
+  <nav><a href="./">Home</a><a href="terms-of-service.html">Terms of Service</a><a href="privacy-policy.html">Privacy Policy</a></nav>
+</div></header>
+<main>
+  <h1>YouTube connection</h1>
+  <p class="lead">For Buza Media editors only. Connect the Buza Media YouTube channel so the videos you schedule in Video Studio are uploaded automatically.</p>
+
+  <section class="card" id="c-login">
+    <h2><span class="n">1</span> Editor sign-in</h2>
+    <div id="login-form">
+      <label for="em">Email</label><input id="em" type="email" autocomplete="username">
+      <label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password">
+      <div class="row" style="margin-top:1rem"><button id="b-login">Sign in</button></div>
+    </div>
+    <div id="login-done" class="hide"><span class="pill ok">Signed in</span> <span id="who"></span> <button class="sec" id="b-logout" style="margin-left:.5rem;padding:.4rem .8rem">Sign out</button></div>
+    <div id="login-msg"></div>
+  </section>
+
+  <section class="card hide" id="c-keys">
+    <h2><span class="n">2</span> Google keys (one time)</h2>
+    <p class="hint" style="margin-top:0">In <b>console.cloud.google.com</b>: create a project, enable <b>YouTube Data API v3</b>, set up the consent screen (External, add yourself as a test user), then create an <b>OAuth client ID</b> of type <b>Web application</b> and add this exact address under <b>Authorized redirect URIs</b>:</p>
+    <p><code id="ruri" style="word-break:break-all"></code></p>
+    <div id="keys-form">
+      <label for="cid">Client ID</label><input id="cid" type="text" autocomplete="off" placeholder="123456-abc.apps.googleusercontent.com">
+      <label for="csec">Client secret</label><input id="csec" type="password" autocomplete="off">
+      <div class="row" style="margin-top:1rem"><button id="b-save">Save keys</button></div>
+    </div>
+    <div id="keys-done" class="hide"><span class="pill ok">Keys saved</span> <button class="sec" id="b-rekey" style="margin-left:.5rem;padding:.4rem .8rem">Change</button></div>
+    <div id="keys-msg"></div>
+  </section>
+
+  <section class="card hide" id="c-connect">
+    <h2><span class="n">3</span> Connect the channel</h2>
+    <div id="not-connected">
+      <p style="margin:.2rem 0">Google will ask the channel owner to allow Buza Media to upload videos and to see the channel name.</p>
+      <div class="row" style="margin-top:.8rem"><button id="b-connect">Connect with Google</button></div>
+    </div>
+    <div id="connected" class="hide">
+      <div class="acct"><img id="av" alt=""><div><span class="pill ok">Connected</span><br><b id="nick"></b></div></div>
+      <div class="row" style="margin-top:.6rem"><button class="sec" id="b-disc">Disconnect</button></div>
+      <p class="hint">Scheduled videos now upload by themselves. Open Video Studio, make a video and press &ldquo;Schedule for YouTube&rdquo; (up to 5 a day).</p>
+    </div>
+    <div id="connect-msg"></div>
+  </section>
+</main>
+<footer><a href="privacy-policy.html">Privacy Policy</a> &middot; <a href="terms-of-service.html">Terms of Service</a></footer>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+(function(){
+'use strict';
+var sb=window.supabase.createClient('https://gxfwjicztemfpxfjbdqq.supabase.co','sb_publishable_zz-T8b1gItOWTM2R43t-jQ_--qts2s8');
+var $=function(i){return document.getElementById(i);};
+function show(id,on){$(id).classList.toggle('hide',!on);}
+function note(id,text,kind){$(id).innerHTML=text?'<div class="msg '+(kind||'warn')+'"></div>':'';if(text)$(id).firstChild.textContent=text;}
+async function api(action,extra){
+  var r=await sb.functions.invoke('youtube-api',{body:Object.assign({action:action},extra||{})});
+  if(r.error){var m=r.error.message;try{var j=await r.error.context.json();if(j&&j.error)m=j.error;}catch(e){}throw new Error(m);}
+  if(r.data&&r.data.error)throw new Error(r.data.error);
+  return r.data;
+}
+function rand(){var a=new Uint8Array(12);crypto.getRandomValues(a);return Array.from(a,function(b){return b.toString(16).padStart(2,'0');}).join('');}
+$('b-login').onclick=async function(){note('login-msg','');var r=await sb.auth.signInWithPassword({email:$('em').value.trim(),password:$('pw').value});if(r.error)note('login-msg',r.error.message,'bad');};
+$('b-logout').onclick=async function(){await sb.auth.signOut();};
+var chain=Promise.resolve();
+function refresh(s){chain=chain.then(function(){return doRefresh(s);}).catch(function(){});return chain;}
+sb.auth.onAuthStateChange(function(_e,s){refresh(s);});
+async function doRefresh(session){
+  var on=!!session;show('login-form',!on);show('login-done',on);show('c-keys',on);show('c-connect',on);
+  if(!on)return;
+  $('who').textContent=session.user.email;
+  await handleCallback();await loadStatus();
+}
+async function handleCallback(){
+  var q=new URLSearchParams(location.search);
+  if(!q.has('code')&&!q.has('error'))return;
+  var code=q.get('code'),state=q.get('state'),err=q.get('error_description')||q.get('error');
+  history.replaceState(null,'',location.pathname);
+  if(err){note('connect-msg','Google did not connect the channel: '+err,'bad');return;}
+  var saved=sessionStorage.getItem('yt_state');sessionStorage.removeItem('yt_state');
+  if(!saved||saved!==state){note('connect-msg','The sign-in could not be verified. Please press Connect again.','bad');return;}
+  try{await api('exchange',{code:code});note('connect-msg','YouTube channel connected.','ok');}catch(e){note('connect-msg',e.message,'bad');}
+}
+async function loadStatus(){
+  try{
+    var s=await api('status');
+    $('ruri').textContent=s.redirect_uri;
+    show('keys-form',!s.configured);show('keys-done',s.configured);
+    show('not-connected',!s.connected);show('connected',s.connected);
+    $('b-connect').disabled=!s.configured;
+    if(s.connected){$('nick').textContent=(s.account&&s.account.title)||'YouTube channel';if(s.account&&s.account.avatar)$('av').src=s.account.avatar;}
+    if(s.error)note('connect-msg',s.error,'bad');
+  }catch(e){note('connect-msg',e.message,'bad');}
+}
+$('b-save').onclick=async function(){
+  note('keys-msg','');this.disabled=true;
+  try{await api('save_client',{client_id:$('cid').value,client_secret:$('csec').value});$('csec').value='';note('keys-msg','Saved.','ok');await loadStatus();}
+  catch(e){note('keys-msg',e.message,'bad');}
+  this.disabled=false;
+};
+$('b-rekey').onclick=function(){show('keys-form',true);show('keys-done',false);};
+$('b-connect').onclick=async function(){
+  note('connect-msg','');this.disabled=true;
+  try{var st=rand();sessionStorage.setItem('yt_state',st);var r=await api('auth_url',{state:st});location.href=r.url;}
+  catch(e){note('connect-msg',e.message,'bad');this.disabled=false;}
+};
+$('b-disc').onclick=async function(){if(!confirm('Disconnect YouTube? Scheduled YouTube videos will fail until you connect again.'))return;try{await api('disconnect');note('connect-msg','Disconnected.','ok');}catch(e){note('connect-msg',e.message,'bad');}await loadStatus();};
+sb.auth.getSession().then(function(r){refresh(r.data.session);});
+})();
+</script>
+</body>
+</html>

@@ -1097,14 +1097,14 @@
     var q=$('vs-qp');if(q)q.remove();q=document.createElement('div');q.id='vs-qp';q.className='scr';
     q.innerHTML='<div class="card"><div style="display:flex;align-items:center;justify-content:space-between"><b style="font-size:1.1rem">Scheduled videos</b><button class="ib" id="vs-qx" aria-label="Close">✕</button></div><div id="vs-ql" style="margin-top:.6rem;color:#9aa1ad">Loading…</div></div>';
     ov.appendChild(q);$('vs-qx').onclick=function(){q.remove();};
-    var r=await sb.from('video_queue').select('id,path,caption,scheduled_at,status,results').order('scheduled_at',{ascending:false}).limit(30);
+    var r=await sb.from('video_queue').select('id,path,caption,scheduled_at,status,results,platform').order('scheduled_at',{ascending:false}).limit(30);
     var el=$('vs-ql');if(!el)return;
     if(r.error){el.textContent='Log in as admin to see the queue.';return;}
     if(!r.data.length){el.textContent='Nothing scheduled yet.';return;}
     var lab={queued:'Waiting',posting:'Posting…',processing:'Instagram processing',done:'Posted ✓',failed:'Failed'};
     el.innerHTML=r.data.map(function(it){var cap=String(it.caption||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').slice(0,60);
       var err=(it.status==='failed'?(it.results||[]).filter(function(x){return x.status==='failed';}).map(function(x){return x.platform+': '+String(x.error||'').slice(0,80);}).join(' · '):'');
-      return '<div style="padding:.5rem 0;border-top:1px solid #272b33"><div style="color:#fff">'+fmtT(it.scheduled_at)+' · <b>'+lab[it.status]+'</b></div><div style="font-size:.8rem">'+(cap||'(no caption)')+'</div>'+(err?'<div style="font-size:.75rem;color:#ff8a8a">'+err.replace(/</g,'&lt;')+'</div>':'')+'<button class="btn2" data-pv="'+String(it.path||'').replace(/"/g,'')+'">▶ Preview</button>'+(it.status==='queued'&&window.IGSched?'<button class="btn2 p" data-pn="'+it.id+'">🚀 Post now</button>':'')+(it.status==='queued'?'<button class="btn2" data-del="'+it.id+'">Cancel</button>':'')+'</div>';}).join('');
+      return '<div style="padding:.5rem 0;border-top:1px solid #272b33"><div style="color:#fff">'+(it.platform==='youtube'?'▶ YouTube · ':'FB + IG · ')+fmtT(it.scheduled_at)+' · <b>'+lab[it.status]+'</b></div><div style="font-size:.8rem">'+(cap||'(no caption)')+'</div>'+(err?'<div style="font-size:.75rem;color:#ff8a8a">'+err.replace(/</g,'&lt;')+'</div>':'')+'<button class="btn2" data-pv="'+String(it.path||'').replace(/"/g,'')+'">▶ Preview</button>'+(it.status==='queued'&&window.IGSched?'<button class="btn2 p" data-pn="'+it.id+'">🚀 Post now</button>':'')+(it.status==='queued'?'<button class="btn2" data-del="'+it.id+'">Cancel</button>':'')+'</div>';}).join('');
     el.onclick=async function(e){var pn=e.target.closest('button[data-pn]');
       if(pn){var row=r.data.filter(function(x){return String(x.id)===pn.getAttribute('data-pn');})[0];pn.disabled=true;pn.textContent='Posting…';var rr=await window.IGSched.postNow(row);toast(rr.msg,rr.ok?'success':'error');showQueue();return;}
       var pv=e.target.closest('button[data-pv]');

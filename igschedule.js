@@ -13,6 +13,13 @@
     '#panel-igsched .ys-n{font-size:.78rem;color:var(--muted);line-height:1.45}';
   // Post a queued video right now (does not wait for its scheduled time). Instagram's final publish step is finished by the 5-minute job.
   async function postNow(it){
+    if(it&&it.platform==='youtube'){
+      try{var c0=await sb.from('video_queue').select('id').eq('id',it.id).eq('status','queued');if(!c0.data||!c0.data.length)return {ok:false,msg:'This video is already being posted.'};
+        var yr=await sb.functions.invoke('video-queue-poster',{body:{action:'run_one',id:it.id}});
+        if(yr.error||!yr.data||yr.data.error)return {ok:false,msg:'Could not post to YouTube. See the error below and press Retry.'};
+        return {ok:yr.data.status==='done',msg:yr.data.status==='done'?'Uploaded to YouTube ✓':'YouTube upload failed. See the error and press Retry.'};
+      }catch(e){return {ok:false,msg:'Could not reach the server. Check your internet.'};}
+    }
     try{
       var c=await sb.from('video_queue').update({status:'posting'}).eq('id',it.id).eq('status','queued').select('id');
       if(c.error||!c.data||!c.data.length)return {ok:false,msg:'This video is already being posted.'};
@@ -51,13 +58,13 @@
   }
   async function load(){
     if(!root)return;
-    var r=await sb.from('video_queue').select('id,path,caption,scheduled_at,status,results').order('scheduled_at',{ascending:true}).limit(120);
+    var r=await sb.from('video_queue').select('id,path,caption,scheduled_at,status,results,platform,yt_title').order('scheduled_at',{ascending:true}).limit(120);
     if(r.error){root.innerHTML='<div class="ys-n">Log in as admin to see the schedule.</div>';return;}
     var rows=r.data||[];
     var up=rows.filter(function(x){return x.status==='queued'||x.status==='posting'||x.status==='processing';}),past=rows.filter(function(x){return x.status==='done'||x.status==='failed';}).reverse();
     function item(x){var l=LAB[x.status]||[x.status,''];
-      var err=x.status==='failed'?(x.results||[]).filter(function(y){return y.status==='failed';}).map(function(y){var e=String(y.error||'');return y.platform+': '+(/access token|OAuthException|"code":190|code\\":190/i.test(e)?'Facebook has logged the connection out (token expired). Needs to be reconnected, then press Retry.':e.slice(0,100));}).join(' · '):'';
-      return '<div class="ys-it"><span class="ys-st '+l[1]+'">'+l[0]+'</span> <span class="ys-n">'+when(x.scheduled_at)+'</span><div style="margin:.3rem 0;font-size:.85rem;white-space:pre-line">'+esc(String(x.caption||'(no caption)').slice(0,140))+'</div>'+
+      var err=x.status==='failed'?(x.results||[]).filter(function(y){return y.status==='failed';}).map(function(y){var e=String(y.error||'');return y.platform+': '+(y.platform==='youtube'?e.slice(0,140):/access token|OAuthException|"code":190|code\\":190/i.test(e)?'Facebook has logged the connection out (token expired). Needs to be reconnected, then press Retry.':e.slice(0,100));}).join(' · '):'';
+      return '<div class="ys-it"><span class="ys-st" style="background:'+(x.platform==='youtube'?'#fde8ea;color:#b00020':'#e6f0ff;color:#1d4ed8')+'">'+(x.platform==='youtube'?'▶ YouTube':'Facebook + Instagram')+'</span> <span class="ys-st '+l[1]+'">'+l[0]+'</span> <span class="ys-n">'+when(x.scheduled_at)+'</span><div style="margin:.3rem 0;font-size:.85rem;white-space:pre-line">'+esc(String(x.caption||'(no caption)').slice(0,140))+'</div>'+
       (err?'<div class="ys-n" style="color:#a4111f">'+esc(err)+'</div>':'')+
       (x.path&&x.status!=='done'?'<button class="btn btn-secondary" data-pv="'+esc(x.path)+'" style="margin-top:.3rem">▶ Preview</button> ':'')+
       (x.status==='queued'&&x.path?'<button class="btn" data-pn="'+x.id+'" style="margin-top:.3rem">🚀 Post now</button> ':'')+(x.status==='failed'&&x.path?'<button class="btn btn-secondary" data-rt="'+x.id+'" style="margin-top:.3rem">↻ Retry</button> ':'')+(x.status==='queued'||x.status==='failed'?'<button class="btn btn-secondary" data-yd="'+x.id+'" style="margin-top:.3rem">'+(x.status==='queued'?'Cancel':'Remove')+'</button>':'')+'</div>';}
@@ -82,7 +89,7 @@
   window.IGSched={postNow:postNow,show:function(){
     var p=$('panel-igsched');if(!p)return;
     if(!root){var st=document.createElement('style');st.textContent=CSS;document.head.appendChild(st);
-      p.innerHTML='<div class="admin-section"><div class="admin-section-title"><i class="ti ti-brand-instagram" aria-hidden="true"></i> Instagram &amp; Facebook schedule</div><div class="admin-section-sub">Videos you schedule from Video Studio. They post to Facebook and Instagram by themselves at the time shown (Tanzania time). Tap Preview to watch a video before it posts.</div><div id="ig-body"></div></div>';
+      p.innerHTML='<div class="admin-section"><div class="admin-section-title"><i class="ti ti-brand-instagram" aria-hidden="true"></i> Instagram, Facebook &amp; YouTube schedule</div><div class="admin-section-sub">Videos you schedule from Video Studio. They post to Facebook and Instagram by themselves at the time shown (Tanzania time). Tap Preview to watch a video before it posts. YouTube uploads (up to 5 a day) need the one-time <a href="youtube.html" target="_blank" rel="noopener">YouTube connection</a>.</div><div id="ig-body"></div></div>';
       root=$('ig-body');}
     root.innerHTML='<div class="ys-n">Loading…</div>';load();
     if(timer)clearInterval(timer);timer=setInterval(function(){var pn=$('panel-igsched');if(pn&&!pn.classList.contains('hidden')){if(!pn.querySelector('video'))load();}else{clearInterval(timer);timer=null;}},60000);
