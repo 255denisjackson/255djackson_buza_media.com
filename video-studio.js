@@ -76,7 +76,6 @@
     {id:'xmas',name:'Buza Christmas',src:'frame-buza-christmas.png',W:1810,H:2560,area:{x:9,y:8,w:1793,h:1846},box:{x:181,y:1949,w:1455,h:339},br:{logo:[55,55,300,200],lt:[68,95,560,100],tab:[150,1765,780,110],foot:[100,2424,1610,136],bg:'#1f65fb',fs:92}},
     {id:'newsong',name:'New Song',src:'frame-newsong.png',W:1100,H:1555,area:{x:9,y:7,w:1084,h:1122},box:{x:110,y:1184,w:884,h:206},br:BR1100},
     {id:'stars',name:'Football Stars',src:'frame-stars.png',W:1100,H:1555,area:{x:9,y:7,w:1084,h:1122},box:{x:110,y:1184,w:884,h:206},br:BR1100},
-    {id:'quote',name:'Quote card (type your words)',src:'frame-quote.png',W:1440,H:2560,area:{x:0,y:0,w:1440,h:2560},box:{x:175,y:1060,w:1090,h:440},tc:'#0b0b12',al:'left',nc:true,maxfs:92,bg:'grad'},
     {id:'custom',name:'Buza Media + your label',src:'frame-custom.png',W:1100,H:1555,area:{x:9,y:7,w:1084,h:1122},box:{x:110,y:1184,w:884,h:206},tab:{x:26,y:1012,w:452,h:55},br:BR1100}
   ],BANIMG={},BRIMG={};
   function BR(){try{return String(window.BUZA_BRAND||'').replace(/\s+/g,' ').trim().slice(0,24);}catch(e){return '';}}
