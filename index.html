@@ -916,6 +916,16 @@ nav{background:var(--primary);color:#fff;position:-webkit-sticky;position:sticky
                 <div>
                   <div class="cb-lab" id="cb-headlab">Headline (fills the blue box)</div>
                   <textarea id="cb-head" rows="3" maxlength="300" spellcheck="true" autocorrect="on" autocapitalize="sentences" lang="sw" placeholder="e.g. Arsenal 1-0 Liverpool" aria-label="Headline text"></textarea>
+                  <div id="cb-qcol" style="display:none;margin-top:.5rem"><div class="cb-lab">Words colour</div><div class="cb-sw" id="cb-qsw">
+                    <button type="button" data-v="#ffffff" style="background:#ffffff" aria-label="White words" aria-pressed="true"></button>
+                    <button type="button" data-v="#0b0b12" style="background:#0b0b12" aria-label="Black words" aria-pressed="false"></button>
+                    <button type="button" data-v="#ffd400" style="background:#ffd400" aria-label="Yellow words" aria-pressed="false"></button>
+                    <button type="button" data-v="#ff2d2d" style="background:#ff2d2d" aria-label="Red words" aria-pressed="false"></button>
+                    <button type="button" data-v="#2fe06a" style="background:#2fe06a" aria-label="Green words" aria-pressed="false"></button>
+                    <button type="button" data-v="#27d3ff" style="background:#27d3ff" aria-label="Blue words" aria-pressed="false"></button>
+                    <button type="button" data-v="#ff4fb3" style="background:#ff4fb3" aria-label="Pink words" aria-pressed="false"></button>
+                    <input type="color" id="cb-qcolor" value="#ffffff" aria-label="Pick any words colour" title="Pick any colour">
+                  </div><div class="cb-note">Drag the glass box on the picture to move it and the words together.</div></div>
                   <div class="cb-row" id="cb-hszrow" style="margin-top:.4rem"><label for="cb-hsz">Text size</label><input type="range" id="cb-hsz" min="50" max="100" value="100"></div>
                   <div class="cb-sw" id="cb-bar" style="margin-top:.45rem;display:none">
                     <button type="button" data-v="#0b0f0e" style="background:#0b0f0e" aria-label="Black bar" aria-pressed="true"></button>
@@ -4555,8 +4565,9 @@ setInterval(function(){
   var S={frame:'buza',count:2,layout:'side',angle:90,ratio:'4:5',gap:8,divider:'#ffffff',bar:'#0b0f0e',head:'',
     logo:'wm',logoSize:20,logoColor:'#ffffff',logoOpacity:90,logoPos:null,headSize:100,
     p:[{img:null,name:'',zoom:1,x:0,y:0},{img:null,name:'',zoom:1,x:0,y:0}]};
+  S.qcol='#ffffff';S.qx=0;S.qy=0;
   var SIZES={'1:1':[1080,1080],'4:5':[1080,1350],'16:9':[1080,608],'9:16':[1080,1920]};
-  var cv=el('cb-cv'),rects=[],drag=null,logoDrag=null,logoRect=null,started=false;
+  var cv=el('cb-cv'),rects=[],drag=null,logoDrag=null,logoRect=null,started=false,qDrag=null,qRect=null;
   var FONT=function(px){return '800 '+px+'px '+(getComputedStyle(document.body).fontFamily||'Arial')};
   var HFONT='Poppins,Inter,"Arial Black",Arial,sans-serif',LH=1.12;
   var HF=function(px){return '800 '+px+'px '+HFONT;};
@@ -4671,22 +4682,41 @@ setInterval(function(){
   }
 
   var QI={img:null};
+  function rrPath(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();}
+  function qBg(g,W,H){var gr=g.createLinearGradient(0,0,W*0.35,H);gr.addColorStop(0,'#03003a');gr.addColorStop(0.5,'#0a0098');gr.addColorStop(1,'#1a00ee');g.fillStyle=gr;g.fillRect(0,0,W,H);if(S.p[0].img)cover(g,S.p[0],{x:0,y:0,w:W,h:H});}
   function drawQuote(c,target){
     var W=1440,H=2560;if(c.width!==W)c.width=W;if(c.height!==H)c.height=H;
-    var ctx=c.getContext('2d'),g=ctx.createLinearGradient(0,0,W*0.35,H);
-    g.addColorStop(0,'#03003a');g.addColorStop(0.5,'#0a0098');g.addColorStop(1,'#1a00ee');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
-    var rs=[{x:0,y:0,w:W,h:H}];if(!target)rects=rs;
-    if(S.p[0].img)cover(ctx,S.p[0],rs[0]);
-    ctx.drawImage(QI.img,0,0,W,H);
-    var b={x:167,y:1100,w:680,h:380},txt=S.head,hint=false;
-    if(!txt.trim()){if(target)return;txt='Type your words here';hint=true;}
-    function wr(fs){ctx.font=HF(fs);var out=[];txt.split(/\r?\n/).forEach(function(para){var words=para.trim().split(/\s+/).filter(Boolean),line='';if(!words.length){out.push('');return;}words.forEach(function(w){var t=line?line+' '+w:w;if(!line||ctx.measureText(t).width<=b.w)line=t;else{out.push(line);line=w;}});out.push(line);});return out;}
+    var ctx=c.getContext('2d');qBg(ctx,W,H);
+    if(!target)rects=[{x:0,y:0,w:W,h:H}];
+    ctx.drawImage(QI.img,0,0,W,H);                       // Buza logo
+    var B0={x:119,y:1084,w:1202,h:411,r:90};
+    S.qx=Math.max(-B0.x,Math.min(W-B0.x-B0.w,S.qx||0));S.qy=Math.max(-B0.y,Math.min(H-B0.y-B0.h,S.qy||0));
+    var x=B0.x+S.qx,y=B0.y+S.qy,w=B0.w,h=B0.h,r=B0.r;
+    if(!target)qRect={x:x,y:y,w:w,h:h};
+    // liquid glass: shadow, blurred copy of what is behind, white tint, top shine, bright rim
+    ctx.save();ctx.shadowColor='rgba(0,0,50,.40)';ctx.shadowBlur=80;ctx.shadowOffsetY=34;ctx.fillStyle='rgba(0,0,0,.5)';rrPath(ctx,x,y,w,h,r);ctx.fill();ctx.restore();
+    ctx.save();rrPath(ctx,x,y,w,h,r);ctx.clip();
+    var k=1/14,a=document.createElement('canvas');a.width=Math.ceil(W*k);a.height=Math.ceil(H*k);var ag=a.getContext('2d');ag.scale(k,k);qBg(ag,W,H);
+    ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.globalAlpha=1;ctx.drawImage(a,0,0,W,H);
+    var t=ctx.createLinearGradient(x,y,x+w,y+h);t.addColorStop(0,'rgba(255,255,255,.40)');t.addColorStop(0.5,'rgba(255,255,255,.20)');t.addColorStop(1,'rgba(255,255,255,.30)');ctx.fillStyle=t;ctx.fillRect(x,y,w,h);
+    var sh=ctx.createLinearGradient(0,y,0,y+h*0.55);sh.addColorStop(0,'rgba(255,255,255,.34)');sh.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=sh;ctx.fillRect(x,y,w,h*0.55);
+    var gl=ctx.createRadialGradient(x+w*0.12,y+h*0.1,0,x+w*0.12,y+h*0.1,w*0.35);gl.addColorStop(0,'rgba(255,255,255,.35)');gl.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=gl;ctx.fillRect(x,y,w,h);
+    ctx.restore();
+    var rim=ctx.createLinearGradient(x,y,x+w,y+h);rim.addColorStop(0,'rgba(255,255,255,.95)');rim.addColorStop(0.3,'rgba(255,255,255,.22)');rim.addColorStop(0.7,'rgba(255,255,255,.18)');rim.addColorStop(1,'rgba(255,255,255,.80)');
+    ctx.lineWidth=5;ctx.strokeStyle=rim;rrPath(ctx,x,y,w,h,r);ctx.stroke();
+    ctx.lineWidth=2;ctx.strokeStyle='rgba(255,255,255,.14)';rrPath(ctx,x+9,y+9,w-18,h-18,r-9);ctx.stroke();
+    // words: capitals, fill the whole glass
+    var txt=S.head.toUpperCase(),hint=false;
+    if(!txt.trim()){if(target)return;txt='TYPE YOUR WORDS HERE';hint=true;}
+    var b={x:x+60,y:y+36,w:w-120,h:h-72};
+    function wr(fs){ctx.font=HF(fs);var out=[];txt.split(/\r?\n/).forEach(function(para){var words=para.trim().split(/\s+/).filter(Boolean),line='';if(!words.length){out.push('');return;}words.forEach(function(wd){var tt=line?line+' '+wd:wd;if(!line||ctx.measureText(tt).width<=b.w)line=tt;else{out.push(line);line=wd;}});out.push(line);});return out;}
     function ok(fs){var L=wr(fs);if(L.length*fs*LH>b.h)return false;for(var i=0;i<L.length;i++)if(ctx.measureText(L[i]).width>b.w+0.5)return false;return true;}
-    var lo=14,hi=64,best=14;while(lo<=hi){var mid=(lo+hi)>>1;if(ok(mid)){best=mid;lo=mid+1;}else hi=mid-1;}
-    var fs=Math.max(12,Math.floor(best*(S.headSize/100)));if(hint)fs=Math.min(fs,70);
+    var lo=14,hi=170,best=14;while(lo<=hi){var mid=(lo+hi)>>1;if(ok(mid)){best=mid;lo=mid+1;}else hi=mid-1;}
+    var fs=Math.max(12,Math.floor(best*(S.headSize/100)));if(hint)fs=Math.min(fs,80);
     var L=wr(fs),lh=fs*LH,top=b.y+(b.h-L.length*lh)/2+lh/2;
-    ctx.save();ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillStyle='#0b0b12';if(hint)ctx.globalAlpha=0.4;
-    for(var i=0;i<L.length;i++)ctx.fillText(L[i],b.x,top+i*lh);ctx.restore();
+    ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=S.qcol||'#ffffff';if(hint)ctx.globalAlpha=0.5;
+    ctx.shadowColor='rgba(0,0,60,.28)';ctx.shadowBlur=14;ctx.shadowOffsetY=3;
+    for(var i=0;i<L.length;i++)ctx.fillText(L[i],b.x+b.w/2,top+i*lh);ctx.restore();
   }
   function draw(target){
     if(!target&&!started)return;
@@ -4739,7 +4769,7 @@ setInterval(function(){
   function applyMode(){
     var q=S.frame==='quote',f=S.frame==='buza'||q;
     if(q&&S.count!==1){S.count=1;setPressed('cb-count','1');applyCount();}
-    el('cb-logo').parentElement.style.display=q?'none':'';
+    el('cb-logo').parentElement.style.display=q?'none':'';el('cb-qcol').style.display=q?'':'none';
     el('cb-ratio').style.display=f?'none':'';
     el('cb-bar').style.display=f?'none':'';
     el('cb-hszrow').style.display=f?'':'none';
@@ -4765,6 +4795,8 @@ setInterval(function(){
   el('cb-logosz').addEventListener('input',function(e){S.logoSize=+e.target.value;draw();});
   el('cb-lop').addEventListener('input',function(e){S.logoOpacity=+e.target.value;draw();});
   el('cb-lcolor').addEventListener('input',function(e){S.logoColor=e.target.value;setPressed('cb-lcol','');draw();});
+  el('cb-qsw').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;S.qcol=b.getAttribute('data-v');setPressed('cb-qsw',S.qcol);draw();});
+  el('cb-qcolor').addEventListener('input',function(e){S.qcol=e.target.value;setPressed('cb-qsw','');draw();});
   el('cb-hsz').addEventListener('input',function(e){S.headSize=+e.target.value;draw();});
   function labels(){
     var ag=((S.angle%360)+360)%360,n=S.count===1?['Photo','']:ag===90?['Left','Right']:ag===270?['Right','Left']:ag===0?['Top','Bottom']:ag===180?['Bottom','Top']:['Photo 1','Photo 2'];
@@ -4813,6 +4845,7 @@ setInterval(function(){
   function onLogo(pt){return !!logoRect&&S.logo!=='off'&&pt.x>=logoRect.x&&pt.x<=logoRect.x+logoRect.w&&pt.y>=logoRect.y&&pt.y<=logoRect.y+logoRect.h;}
   cv.addEventListener('pointerdown',function(e){
     var pt=toCanvas(e);
+    if(S.frame==='quote'&&qRect&&pt.x>=qRect.x&&pt.x<=qRect.x+qRect.w&&pt.y>=qRect.y&&pt.y<=qRect.y+qRect.h){qDrag={sx:pt.x,sy:pt.y,qx:S.qx,qy:S.qy};cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing';return;}
     if(onLogo(pt)){logoDrag={dx:pt.x-logoRect.x,dy:pt.y-logoRect.y};cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing';return;} // the logo sits on top, so it is picked first
     var i=hit(pt);if(i<0)return;
     if(!S.p[i].img){el('cb-f'+i).click();return;}
@@ -4820,6 +4853,7 @@ setInterval(function(){
   });
   cv.addEventListener('pointermove',function(e){
     var pt=toCanvas(e);
+    if(qDrag){S.qx=qDrag.qx+pt.x-qDrag.sx;S.qy=qDrag.qy+pt.y-qDrag.sy;draw();return;}
     if(logoDrag){S.logoPos={x:(pt.x-logoDrag.dx)/cv.width,y:(pt.y-logoDrag.dy)/cv.height};draw();return;}
     if(!drag){cv.style.cursor=onLogo(pt)?'move':'grab';return;}
     var p=S.p[drag.i],r=rects[drag.i];
@@ -4828,7 +4862,7 @@ setInterval(function(){
     if(oy>0)p.y=Math.max(-1,Math.min(1,p.y+(pt.y-drag.y)/oy));
     drag.x=pt.x;drag.y=pt.y;draw();
   });
-  function end(){drag=null;logoDrag=null;cv.style.cursor='grab';}
+  function end(){drag=null;logoDrag=null;qDrag=null;cv.style.cursor='grab';}
   cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);
   cv.addEventListener('dragover',function(e){e.preventDefault();});
   cv.addEventListener('drop',function(e){
