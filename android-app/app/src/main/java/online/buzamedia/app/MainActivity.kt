@@ -41,8 +41,8 @@ import java.io.OutputStream
 /**
  * Buza Media app: the live website inside a full-screen WebView.
  *  - No pull-to-refresh (and no automatic refresh). The page only reloads when you choose "Reload" in the menu.
- *  - Dark mode: Follow phone / Light / Dark (menu).
- *  - Full screen: hides the status and navigation bars (menu). Remembered.
+ *  - Always dark. Normal (not full) screen. No menu button.
+ *  - Keeps working in the background (foreground service) while a video is being saved.
  *  - Photo / video upload, camera, microphone, downloads (including videos saved from Video Studio).
  */
 class MainActivity : AppCompatActivity() {
@@ -53,20 +53,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var web: WebView
     private lateinit var root: FrameLayout
     private lateinit var offline: LinearLayout
-    private lateinit var menuBtn: ImageButton
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private var pendingPerm: PermissionRequest? = null
     private val prefs by lazy { getSharedPreferences("buza", Context.MODE_PRIVATE) }
     private val saves = HashMap<String, Pair<OutputStream, Uri>>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        AppCompatDelegate.setDefaultNightMode(
-            when (prefs.getString("theme", "system")) {
-                "dark" -> AppCompatDelegate.MODE_NIGHT_YES
-                "light" -> AppCompatDelegate.MODE_NIGHT_NO
-                else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
-            }
-        )
+        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)   // always dark
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
@@ -76,21 +69,11 @@ class MainActivity : AppCompatActivity() {
         offline = buildOffline()
         root.addView(offline, FrameLayout.LayoutParams(-1, -1))
         offline.visibility = View.GONE
-        menuBtn = ImageButton(this).apply {
-            setImageResource(R.drawable.ic_menu)
-            setBackgroundResource(R.drawable.bg_menu)
-            alpha = 0.55f
-            contentDescription = "Menu"
-            setOnClickListener { showMenu() }
-        }
-        val s = (44 * resources.displayMetrics.density).toInt()
-        val m = (10 * resources.displayMetrics.density).toInt()
-        root.addView(menuBtn, FrameLayout.LayoutParams(s, s, Gravity.BOTTOM or Gravity.START).apply { setMargins(m, 0, 0, m * 5) })
         setContentView(root)
 
         // keep content clear of the status bar / gesture bar when NOT full screen
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
-            val full = prefs.getBoolean("full", false)
+            val full = false
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
             v.setPadding(if (full) 0 else bars.left, if (full) 0 else bars.top, if (full) 0 else bars.right, maxOf(if (full) 0 else bars.bottom, ime.bottom))
@@ -98,8 +81,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         setupWebView()
-        applyFullscreen(prefs.getBoolean("full", false))
-        applyWebDark()
+        try { (getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).registerDefaultNetworkCallback(netCb) } catch (e: Exception) { }
+        BackgroundService.start(this)
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 79)
+                applyWebDark()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -254,6 +240,11 @@ class MainActivity : AppCompatActivity() {
     private fun load(url: String) {
         if (isOnline()) { offline.visibility = View.GONE; web.loadUrl(url) } else offline.visibility = View.VISIBLE
     }
+    private val netCb = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: android.net.Network) {
+            runOnUiThread { if (offline.visibility == View.VISIBLE) { offline.visibility = View.GONE; web.loadUrl(web.url ?: HOME) } }
+        }
+    }
     private fun isOnline(): Boolean {
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         return cm.activeNetworkInfo?.isConnected == true
@@ -277,33 +268,6 @@ class MainActivity : AppCompatActivity() {
             val bt = android.widget.Button(this@MainActivity).apply { text = "Try again"; setOnClickListener { load(HOME) } }
             addView(tx); addView(sub); addView(bt)
         }
-    }
-
-    private fun showMenu() {
-        val full = prefs.getBoolean("full", false)
-        val theme = prefs.getString("theme", "system")
-        val items = arrayOf(
-            "Reload page",
-            if (full) "Full screen: ON  (tap to turn off)" else "Full screen: OFF  (tap to turn on)",
-            "Theme: " + when (theme) { "dark" -> "Dark"; "light" -> "Light"; else -> "Follow phone" } + "  (tap to change)",
-            "Go to home page",
-            "Open in browser"
-        )
-        AlertDialog.Builder(this).setTitle("Buza Media").setItems(items) { _, i ->
-            when (i) {
-                0 -> web.reload()
-                1 -> { val n = !full; prefs.edit().putBoolean("full", n).apply(); applyFullscreen(n) }
-                2 -> {
-                    val next = when (theme) { "system" -> "dark"; "dark" -> "light"; else -> "system" }
-                    prefs.edit().putString("theme", next).apply()
-                    AppCompatDelegate.setDefaultNightMode(
-                        when (next) { "dark" -> AppCompatDelegate.MODE_NIGHT_YES; "light" -> AppCompatDelegate.MODE_NIGHT_NO; else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM }
-                    )
-                }
-                3 -> load(HOME)
-                4 -> try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(web.url ?: HOME))) } catch (e: Exception) { }
-            }
-        }.show()
     }
 
     private fun applyFullscreen(on: Boolean) {
@@ -359,7 +323,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); web.saveState(outState) }
-    override fun onPause() { super.onPause(); web.onPause(); CookieManager.getInstance().flush() }
+    override fun onPause() { super.onPause(); CookieManager.getInstance().flush() }   // WebView is NOT paused: saving a video keeps running in the background
     override fun onResume() { super.onResume(); web.onResume() }
-    override fun onDestroy() { (web.parent as? ViewGroup)?.removeView(web); web.destroy(); super.onDestroy() }
+    override fun onStop() { super.onStop(); web.onResume() }   // keep timers / video encoding alive while the app is in Recents
+    override fun onDestroy() { try { (getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).unregisterNetworkCallback(netCb) } catch (e: Exception) { }; if (isFinishing) BackgroundService.stop(this); (web.parent as? ViewGroup)?.removeView(web); web.destroy(); super.onDestroy() }
 }

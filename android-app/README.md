@@ -12,13 +12,11 @@ NOT need to rebuild the app when the website changes.
    For the Play Store use **Build → Generate Signed Bundle / APK**.
 
 ## What is inside
-- **No pull-to-refresh and no auto-refresh.** Scrolling to the top never reloads the page. Reload only with the menu.
-- **Dark mode**: menu → Theme (Follow phone / Dark / Light). The site's own dark theme follows it.
-- **Full screen**: menu → Full screen. Hides the status and navigation bars (swipe from the edge to peek). Remembered.
-- Menu = the small round gear button at the bottom-left (Reload, Full screen, Theme, Home, Open in browser).
-- Upload photos / videos, camera and microphone for Video Studio.
-- **Videos and pictures saved from Video Studio** go to Movies/BuzaMedia or Pictures/BuzaMedia on the phone (Gallery).
-- Back button goes back in the site, then closes the app. A "No internet" screen with Try again.
+- Always dark theme, normal (not full) screen, no menu button.
+- **No pull-to-refresh and no auto-refresh.** The page only reloads by itself when the internet comes back after a "No internet" screen.
+- **Works in the background:** a small "Running in the background" notification keeps the app alive while you leave it in Recents, so saving a video does not get stuck. Allow notifications when asked.
+- Upload photos / videos, camera and microphone for Video Studio; saved videos and pictures go to Movies/BuzaMedia or Pictures/BuzaMedia.
+- Back button goes back in the site, then closes the app.
 - Android 10 or newer.
 
 ## Change the web address or app name
