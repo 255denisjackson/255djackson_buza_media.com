@@ -123,7 +123,7 @@
       else{c.moveTo(cx,cy-a*1.5);c.lineTo(cx-a,cy-a*0.4);c.lineTo(cx+a,cy-a*0.4);c.moveTo(cx,cy+a*1.5);c.lineTo(cx-a,cy+a*0.4);c.lineTo(cx+a,cy+a*0.4);}
       c.fill();}
   }
-  function fmtD(){if(ytPlain)return FMT['16:9'];if(st.fmt==='banner'){var h=Math.round(1080*FR.H/FR.W/2)*2;return [1080,h];}return FMT[st.fmt];}
+  function fmtD(){if(ytPlain)return [1280,720];if(st.fmt==='banner'){var h=Math.round(1080*FR.H/FR.W/2)*2;return [1080,h];}return FMT[st.fmt];}
   var FR={W:1810,H:2560,area:BANS[0].area,box:BANS[0].box,tab:null,img:null,tc:'#ffffff',al:'center',nc:false,maxfs:260,bg:null};
   function banOf(id){for(var i=0;i<BANS.length;i++)if(BANS[i].id===id)return BANS[i];return BANS[0];}
   function setBanner(id){
@@ -391,7 +391,9 @@
   }
   function drawScene(c,W,H,vid,preview,t){
     c.setTransform(1,0,0,1,0,0);
-    if(ytPlain){var sf=st.fit,sz=B.zoom,spx=B.px,spy=B.py;st.fit='fit';B.zoom=1;B.px=0;B.py=0;try{drawBase(c,W,H,vid);}finally{st.fit=sf;B.zoom=sz;B.px=spx;B.py=spy;}return;}
+    if(ytPlain){var sf=st.fit,sz=B.zoom,spx=B.px,spy=B.py;st.fit='fit';B.zoom=1;B.px=0;B.py=0;try{drawBase(c,W,H,vid);}finally{st.fit=sf;B.zoom=sz;B.px=spx;B.py=spy;}
+      var ls=ytLogoStr(),lg=LOGO.wh;if(ls>0&&lg){var lw=W*0.16,lh=lw*lg.naturalHeight/lg.naturalWidth;c.save();c.globalAlpha=ls/100;c.drawImage(lg,(W-lw)/2,(H-lh)/2,lw,lh);c.restore();}
+      return;}
     var banner=st.fmt==='banner';
     if(banner){var kx=W/FR.W,ky=H/FR.H,a=FR.area;if(FR.bg==='grad'){var gg=c.createLinearGradient(0,0,W*0.35,H);gg.addColorStop(0,'#03003a');gg.addColorStop(0.5,'#0a0098');gg.addColorStop(1,'#1a00ee');c.fillStyle=gg;}else c.fillStyle='#fff';c.fillRect(0,0,W,H);if(SP.on)drawSplit(c,W,H,vid,preview);else drawBase(c,W,H,vid,{x:a.x*kx,y:a.y*ky,w:a.w*kx,h:a.h*ky});}
     else if(SP.on)drawSplit(c,W,H,vid,preview);else drawBase(c,W,H,vid);
@@ -756,6 +758,7 @@
       ov.appendChild(p);$('vs-stop').onclick=function(){cancel=true;};}
     p.style.display=on?'':'none';if(on){$('vs-ptitle').textContent=batchMode?batchMode.title:'Creating your video';$('vs-bar').style.width=(pct||0)+'%';$('vs-ptxt').textContent=txt||'';}}
   var batchMode=null;
+  function ytLogoStr(){try{var v=localStorage.getItem('vs_yt_logo');return v===null?12:Math.max(0,Math.min(100,+v||0));}catch(e){return 12;}}
   // YouTube copy: every time a video is saved, a plain landscape (16:9) copy of the WHOLE video is made too (no banner, headline or overlays)
   var ytAuto=(function(){try{return localStorage.getItem('vs_yt_auto')!=='0';}catch(e){return true;}})(),ytPlain=false,ytRes=null;
   async function makePic(){
@@ -772,7 +775,7 @@
     if(!B.el){toast('Add your video first.','error');return;}
     if(!(window.VideoEncoder&&window.VideoFrame)){toast('This browser cannot create video. Please use Chrome, Edge or a recent Safari.','error');return;}
     setPlaying(false);
-    var fast=fastMode(),d=fmtD(),FPS=fast?24:30,dur=keptDur(),n=Math.round(dur*FPS),i;
+    var fast=fastMode()||ytPlain,d=fmtD(),FPS=fast?24:30,dur=keptDur(),n=Math.round(dur*FPS),i;
     var vbps=Math.max(250000,Math.min(fast?2800000:5500000,Math.floor((44*1024*1024*8)/dur-(dur>600?100000:160000))));
     var pc=await pickConfig(d[0],d[1],FPS,vbps,light?1:0);try{localStorage.setItem('vs_exporting','1');}catch(e){}
     if(!pc){toast('This device cannot create video here. Please try Chrome on another phone or a computer.','error');return;}
@@ -911,7 +914,7 @@
       if(blob.size>100*1024*1024){toast('The video came out too big. Make it shorter and try again.','error');return;}
       if(batchMode){batchMode.blob=blob;return;}
       showResult(blob,poster,acodec);
-      if(ytAuto&&!B.img&&!ytPlain)setTimeout(autoYT,500);
+      if(ytAuto&&!B.img&&!ytPlain)setTimeout(autoYT,800);
     }catch(err){
       showProg(false);try{rv.pause();}catch(e){}pausePips();
       if(batchMode){batchMode.err=true;}
@@ -942,17 +945,33 @@
   function clearResult(){if(result&&result.url)URL.revokeObjectURL(result.url);if(ytRes&&ytRes.url)URL.revokeObjectURL(ytRes.url);ytRes=null;result=null;var r=$('vs-res');if(r)r.remove();}
   async function autoYT(){
     var box=$('vs-ytbox');if(!box||!result||busy||!B.el||B.img)return;
-    box.innerHTML='<b>▶ YouTube version (landscape)</b><div style="margin-top:.3rem">Making the whole video in 16:9 for YouTube, without the banner or edits…<br><span id="vs-ytp">0%</span></div><button class="btn2" id="vs-ytskip" style="margin-top:.4rem">Skip</button>';
-    $('vs-ytskip').onclick=function(){cancel=true;};
-    var blob=null;
-    try{ytPlain=true;batchMode={title:'YouTube version',blob:null,err:false};await make(0);blob=batchMode&&batchMode.blob;}
-    catch(e){blob=null;}
-    finally{batchMode=null;ytPlain=false;cancel=false;try{draw();}catch(e){}}
+    var head='<b>▶ YouTube version (landscape)</b>',blob=null,tries=0,dead=false;
+    // stop the video on the result screen so the phone only does one job at a time
+    try{var rvv=document.querySelector('#vs-res video');if(rvv)rvv.pause();}catch(e){}
+    for(tries=0;tries<2&&!blob&&!dead;tries++){
+      box=$('vs-ytbox');if(!box||!result)return;
+      box.innerHTML=head+'<div style="margin-top:.3rem">'+(tries?'Trying again in a slower, safer way…':'Making the whole video in 16:9 for YouTube (no banner or edits). Please wait…')+'<br><span id="vs-ytp">0%</span></div><button class="btn2" id="vs-ytskip" style="margin-top:.4rem">Skip</button>';
+      var skipped=false,timedOut=false;
+      $('vs-ytskip').onclick=function(){skipped=true;cancel=true;};
+      await new Promise(function(r){setTimeout(r,tries?1500:900);});   // let the screen settle first
+      var wd=setTimeout(function(){timedOut=true;cancel=true;},Math.max(60000,keptDur()*3500+40000));
+      try{ytPlain=true;batchMode={title:'YouTube version',blob:null,err:false};await make(tries);blob=batchMode&&batchMode.blob;}
+      catch(e){blob=null;}
+      finally{clearTimeout(wd);batchMode=null;ytPlain=false;cancel=false;try{draw();}catch(e){}}
+      if(skipped){dead=true;break;}
+      await new Promise(function(r){setTimeout(r,300);});
+    }
     box=$('vs-ytbox');if(!box||!result)return;
-    if(!blob){box.innerHTML='<b>▶ YouTube version (landscape)</b><div style="margin-top:.3rem">Could not make the YouTube version this time. You can still use the video above.</div>';return;}
+    if(!blob){box.innerHTML=head+'<div style="margin-top:.3rem">'+(dead?'Skipped.':'Could not make it this time.')+'</div><button class="btn2" id="vs-ytre" style="margin-top:.4rem">Try again</button>';
+      $('vs-ytre').onclick=function(){autoYT();};return;}
     if(ytRes&&ytRes.url)URL.revokeObjectURL(ytRes.url);
     ytRes={blob:blob,url:URL.createObjectURL(blob),name:(result.name||'video.mp4').replace(/\.mp4$/,'')+'-youtube.mp4'};
-    box.innerHTML='<b>▶ YouTube version (landscape 16:9) is ready</b><video controls playsinline src="'+ytRes.url+'" style="width:100%;margin-top:.4rem;border-radius:10px;background:#000"></video><div style="color:#9aa1ad;font-size:.8rem;margin:.3rem 0">'+(blob.size/1048576).toFixed(1)+' MB · whole video, no banner or edits. "Schedule for YouTube" below uses this one.</div><button class="btn2 p" id="vs-ytdl">⬇ Save YouTube video</button>';
+    var cur=ytLogoStr();
+    box.innerHTML='<b>▶ YouTube version (landscape 16:9) is ready</b><video controls playsinline src="'+ytRes.url+'" style="width:100%;margin-top:.4rem;border-radius:10px;background:#000"></video><div style="color:#9aa1ad;font-size:.8rem;margin:.3rem 0">'+(blob.size/1048576).toFixed(1)+' MB · whole video, no banner or edits. "Schedule for YouTube" below uses this one.</div>'
+      +'<div style="margin:.4rem 0;font-size:.82rem">Buza Media logo in the centre: <b id="vs-ytlv">'+(cur?cur+'%':'Off')+'</b><input type="range" id="vs-ytl" min="0" max="60" step="2" value="'+cur+'" style="width:100%"><button class="btn2" id="vs-ytrm" style="margin-top:.2rem">Remake with this strength</button></div>'
+      +'<button class="btn2 p" id="vs-ytdl">⬇ Save YouTube video</button>';
+    $('vs-ytl').oninput=function(){$('vs-ytlv').textContent=this.value>0?this.value+'%':'Off';try{localStorage.setItem('vs_yt_logo',this.value);}catch(e){}};
+    $('vs-ytrm').onclick=function(){autoYT();};
     $('vs-ytdl').onclick=function(){var a=document.createElement('a');a.href=ytRes.url;a.download=ytRes.name;document.body.appendChild(a);a.click();setTimeout(function(){a.remove();},500);};
   }
   function showResult(blob,poster,acodec){
