@@ -21,4 +21,4 @@ NOT need to rebuild the app when the website changes.
 
 ## Change the web address or app name
 - Address: `HOME` and `HOST` at the top of `app/src/main/java/online/buzamedia/app/MainActivity.kt`.
-- Name: `app/src/main/res/values/strings.xml`. Icon: `app/src/main/res/drawable/ic_launcher_*.xml` (or right-click `res` → New → Image Asset).
+- Name: `app/src/main/res/values/strings.xml`. Icon: the Buza Media logo, `app/src/main/res/mipmap-*/ic_launcher_foreground.png` (or right-click `res` → New → Image Asset).
