@@ -1,0 +1,9 @@
+<resources>
+    <color name="buza_bg">#FFFFFF</color>
+    <style name="Theme.Buza" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/buza_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+</resources>
