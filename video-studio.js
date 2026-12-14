@@ -545,7 +545,7 @@
     [['sh-w','w'],['sh-r','r'],['sh-o','o']].forEach(function(p){var e=$(p[0]);if(e)e.value=v[p[1]];});
   }
   function sheet(){
-    var sh=$('vs-sheet'),l=sel&&get(sel);if(!sh)return;
+    var sh=$('vs-sheet'),l=sel&&get(sel);if(!sh)return;sh.style.maxHeight='';
     if(clipSel&&!l){
       sh.innerHTML='<div style="color:#c5cad3;font-size:.8rem;margin-bottom:.2rem">Drag the picture to choose what shows. Pinch or use Zoom.</div><div class="sl"><span>Zoom</span><input type="range" id="sh-z" min="100" max="400" value="'+Math.round((B.zoom||1)*100)+'"></div><button class="btn2" id="sh-zr" style="margin-top:.2rem">Reset crop</button>';
       sh.style.display='';$('sh-z').addEventListener('input',function(e){B.zoom=+e.target.value/100;draw();});$('sh-zr').onclick=function(){B.zoom=1;B.px=0;B.py=0;syncCropSheet();draw();};sizeCv();return;
@@ -1096,14 +1096,14 @@
       '<div class="sl" style="display:flex;gap:.6rem"><label style="flex:1">Part length<select id="sp-len" style="width:100%;padding:.5rem;border-radius:10px;background:#0b0d11;color:#eceff4;border:1px solid #303642"><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="180">3 minutes</option></select></label>'+
       '<label style="flex:1">Time between posts<select id="sp-gap" style="width:100%;padding:.5rem;border-radius:10px;background:#0b0d11;color:#eceff4;border:1px solid #303642"><option value="1">1 hour</option><option value="2">2 hours</option><option value="3">3 hours</option></select></label></div>'+
       '<div id="sp-info" style="color:#16d8e6;font-size:.82rem;margin:.2rem 0"></div>'+
+      '<label style="display:flex;gap:.5rem;align-items:center;margin:.4rem 0;font-size:.82rem;color:#c5cad3"><input type="checkbox" id="sp-lab" '+(spLab?'checked':'')+'> Write “PART 1/4, PART 2/4…” under the headline</label>'+
+      '<button class="btn2 p" id="sp-mk" style="width:100%">✂ Make the parts · show a list to save</button>'+
+      '<button class="btn2" id="sp-go" style="width:100%;margin-top:.35rem">Make parts &amp; schedule them instead</button><div id="sp-st" style="color:#c5cad3;font-size:.8rem;margin-top:.35rem"></div><div id="sp-list"></div>'+
       '<textarea id="sp-head" rows="2" maxlength="120" placeholder="Headline for every part"></textarea>'+
       '<div style="margin:.35rem 0 .1rem;font-size:.8rem;color:#c5cad3">Tap ▶ to listen to a part, then write its headline. Empty = the headline above.</div><div id="sp-parts" style="max-height:30vh;overflow:auto;border:1px solid #303642;border-radius:12px;padding:.4rem"></div>'+
       '<textarea id="sp-cap" rows="2" maxlength="900" placeholder="Caption (optional)" style="margin-top:.35rem"></textarea>'+
-      '<label style="display:flex;gap:.5rem;align-items:center;margin:.4rem 0;font-size:.82rem;color:#c5cad3"><input type="checkbox" id="sp-yt"> Also schedule every part on YouTube (max 5 a day)</label>'+
-      '<label style="display:flex;gap:.5rem;align-items:center;margin:.4rem 0;font-size:.82rem;color:#c5cad3"><input type="checkbox" id="sp-lab" '+(spLab?'checked':'')+'> Write “PART 1/4, PART 2/4…” under the headline</label>'+
-      '<button class="btn2 p" id="sp-mk" style="width:100%">✂ Make the parts · show a list to save</button>'+
-      '<button class="btn2" id="sp-go" style="width:100%;margin-top:.35rem">Make parts &amp; schedule them instead</button><div id="sp-st" style="color:#c5cad3;font-size:.8rem;margin-top:.35rem"></div><div id="sp-list"></div>';
-    sh.style.display='';sizeCv();
+      '<label style="display:flex;gap:.5rem;align-items:center;margin:.4rem 0;font-size:.82rem;color:#c5cad3"><input type="checkbox" id="sp-yt"> Also schedule every part on YouTube (max 5 a day)</label>';
+    sh.style.display='';sh.style.maxHeight='46vh';sizeCv();
     $('sp-len').value=String(len);$('sp-head').value=st.head;
     var info=function(){var pl=splitPlan(+$('sp-len').value);$('sp-info').textContent=fmtDur(pl.span)+' → '+pl.n+(pl.n===1?' part':' parts')+' of about '+fmtDur(pl.per)+' · about '+Math.ceil(pl.span/60)+' min to make, keep the screen on';sh.setAttribute('data-len',$('sp-len').value);};
     var parts=function(){
@@ -1144,7 +1144,7 @@
     var pl=splitPlan(o.len);
     if(pl.n>40){toast('That makes too many parts. Choose longer parts.','error');return;}
     var hOf=function(i){return (o.heads&&o.heads[i])||o.head||'';};
-    if(st.fmt==='banner'){for(var hi=0;hi<pl.n;hi++)if(!hOf(hi)){toast('Part '+(hi+1)+' has no headline. Write the main headline, or one for that part.','error');return;}}
+    if(st.fmt==='banner'){for(var hi=0;hi<pl.n;hi++)if(!hOf(hi)){say('Part '+(hi+1)+' has no headline. Write the main headline in the box below, then press again.');toast('Write the headline first.','error');return;}}
     spOut.forEach(function(x){try{URL.revokeObjectURL(x.url);}catch(e){}});spOut=[];spShowList();
     btn.dataset.busy='1';btn.disabled=true;
     var s0=B.start,e0=B.end,h0=st.head,failed=false;
