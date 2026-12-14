@@ -1092,15 +1092,17 @@
   function splitPlan(len){var span=Math.max(0.1,B.end-B.start),n=Math.max(1,Math.ceil(span/len-0.001));return {n:n,per:span/n,span:span};}
   function splitSheet(sh){
     var len=+(sh.getAttribute('data-len')||180);
-    sh.innerHTML='<div style="color:#c5cad3;font-size:.8rem;margin-bottom:.3rem">Cut this video into equal parts and schedule every part automatically. Each part gets “PART 1/…” under your headline.</div>'+
-      '<div class="sl" style="display:flex;gap:.6rem"><label style="flex:1">Part length<select id="sp-len" style="width:100%;padding:.5rem;border-radius:10px;background:#0b0d11;color:#eceff4;border:1px solid #303642"><option value="60">1 minute</option><option value="120">2 minutes</option><option value="180">3 minutes</option></select></label>'+
+    sh.innerHTML='<div style="color:#c5cad3;font-size:.8rem;margin-bottom:.3rem">Cut this video into equal parts. Get every part in a list to save, or schedule them.</div>'+
+      '<div class="sl" style="display:flex;gap:.6rem"><label style="flex:1">Part length<select id="sp-len" style="width:100%;padding:.5rem;border-radius:10px;background:#0b0d11;color:#eceff4;border:1px solid #303642"><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="180">3 minutes</option></select></label>'+
       '<label style="flex:1">Time between posts<select id="sp-gap" style="width:100%;padding:.5rem;border-radius:10px;background:#0b0d11;color:#eceff4;border:1px solid #303642"><option value="1">1 hour</option><option value="2">2 hours</option><option value="3">3 hours</option></select></label></div>'+
       '<div id="sp-info" style="color:#16d8e6;font-size:.82rem;margin:.2rem 0"></div>'+
       '<textarea id="sp-head" rows="2" maxlength="120" placeholder="Headline for every part"></textarea>'+
       '<div style="margin:.35rem 0 .1rem;font-size:.8rem;color:#c5cad3">Tap ▶ to listen to a part, then write its headline. Empty = the headline above.</div><div id="sp-parts" style="max-height:30vh;overflow:auto;border:1px solid #303642;border-radius:12px;padding:.4rem"></div>'+
       '<textarea id="sp-cap" rows="2" maxlength="900" placeholder="Caption (optional)" style="margin-top:.35rem"></textarea>'+
       '<label style="display:flex;gap:.5rem;align-items:center;margin:.4rem 0;font-size:.82rem;color:#c5cad3"><input type="checkbox" id="sp-yt"> Also schedule every part on YouTube (max 5 a day)</label>'+
-      '<button class="btn2 p" id="sp-go" style="width:100%">Make parts &amp; schedule</button><div id="sp-st" style="color:#c5cad3;font-size:.8rem;margin-top:.35rem"></div>';
+      '<label style="display:flex;gap:.5rem;align-items:center;margin:.4rem 0;font-size:.82rem;color:#c5cad3"><input type="checkbox" id="sp-lab" '+(spLab?'checked':'')+'> Write “PART 1/4, PART 2/4…” under the headline</label>'+
+      '<button class="btn2 p" id="sp-mk" style="width:100%">✂ Make the parts · show a list to save</button>'+
+      '<button class="btn2" id="sp-go" style="width:100%;margin-top:.35rem">Make parts &amp; schedule them instead</button><div id="sp-st" style="color:#c5cad3;font-size:.8rem;margin-top:.35rem"></div><div id="sp-list"></div>';
     sh.style.display='';sizeCv();
     $('sp-len').value=String(len);$('sp-head').value=st.head;
     var info=function(){var pl=splitPlan(+$('sp-len').value);$('sp-info').textContent=fmtDur(pl.span)+' → '+pl.n+(pl.n===1?' part':' parts')+' of about '+fmtDur(pl.per)+' · about '+Math.ceil(pl.span/60)+' min to make, keep the screen on';sh.setAttribute('data-len',$('sp-len').value);};
@@ -1116,8 +1118,59 @@
         pb.onclick=function(){var p2=splitPlan(+$('sp-len').value),a=B.start+i*p2.per;if(playing&&spPlayEnd){setPlaying(false);return;}T=clamp(a+0.02,0,B.dur);seek(T);st.head=(inp.value.trim()||$('sp-head').value.trim());draw();spPlayEnd=Math.min(B.end,a+p2.per);setPlaying(true);};
         row.appendChild(lb);row.appendChild(pb);row.appendChild(inp);box.appendChild(row);})(i);}
     };
+    spShowList();$('sp-lab').onchange=function(){spLab=this.checked;};
     info();parts();$('sp-len').onchange=function(){info();parts();};$('sp-head').oninput=function(e){st.head=e.target.value;draw();};
-    $('sp-go').onclick=function(){splitRun(this,{len:+$('sp-len').value,gap:(+$('sp-gap').value)*60,head:$('sp-head').value.trim(),heads:spHeads.map(function(x){return String(x||'').trim();}),cap:$('sp-cap').value.trim(),yt:$('sp-yt').checked});};
+    $('sp-mk').onclick=function(){splitMake(this,{len:+$('sp-len').value,head:$('sp-head').value.trim(),heads:spHeads.map(function(x){return String(x||'').trim();}),lab:$('sp-lab').checked});};
+    $('sp-go').onclick=function(){splitRun(this,{lab:$('sp-lab').checked,len:+$('sp-len').value,gap:(+$('sp-gap').value)*60,head:$('sp-head').value.trim(),heads:spHeads.map(function(x){return String(x||'').trim();}),cap:$('sp-cap').value.trim(),yt:$('sp-yt').checked});};
+  }
+  var spOut=[],spLab=true;
+  function spShowList(){
+    var box=$('sp-list');if(!box)return;box.innerHTML='';if(!spOut.length)return;
+    var h=document.createElement('div');h.style.cssText='margin:.6rem 0 .3rem;font-weight:700;font-size:.85rem;color:#16d8e6';h.textContent='Your '+spOut.length+' video'+(spOut.length===1?'':'s')+' — save each one';box.appendChild(h);
+    var dl=function(o){var a=document.createElement('a');a.href=o.url;a.download=o.name;document.body.appendChild(a);a.click();setTimeout(function(){a.remove();},500);};
+    spOut.forEach(function(o){
+      var row=document.createElement('div');row.style.cssText='display:flex;gap:.5rem;align-items:center;margin:.35rem 0;padding:.4rem;border:1px solid #303642;border-radius:12px';
+      var v=document.createElement('video');v.src=o.url;v.controls=true;v.playsInline=true;v.preload='metadata';v.style.cssText='width:38%;max-height:9rem;border-radius:8px;background:#000;flex:none';
+      var t=document.createElement('div');t.style.cssText='flex:1;min-width:0;font-size:.78rem;color:#c5cad3';t.innerHTML='<b style="color:#eceff4">'+o.label+'</b><br>'+fmtDur(o.dur)+' · '+(o.blob.size/1048576).toFixed(1)+' MB';
+      var b=document.createElement('button');b.className='btn2 p';b.type='button';b.textContent='⬇ Save';b.style.cssText='flex:none';b.onclick=function(){dl(o);};
+      row.appendChild(v);row.appendChild(t);row.appendChild(b);box.appendChild(row);});
+    var all=document.createElement('button');all.className='btn2';all.type='button';all.style.cssText='width:100%;margin-top:.3rem';all.textContent='⬇ Save all '+spOut.length+' videos';
+    all.onclick=function(){spOut.forEach(function(o,i){setTimeout(function(){dl(o);},i*900);});toast('Saving all videos… if your phone asks, allow multiple downloads.','success');};
+    box.appendChild(all);
+  }
+  async function splitMake(btn,o){
+    var say=function(t){if($('sp-st'))$('sp-st').textContent=t;};
+    if(busy||btn.dataset.busy)return;
+    var pl=splitPlan(o.len);
+    if(pl.n>40){toast('That makes too many parts. Choose longer parts.','error');return;}
+    var hOf=function(i){return (o.heads&&o.heads[i])||o.head||'';};
+    if(st.fmt==='banner'){for(var hi=0;hi<pl.n;hi++)if(!hOf(hi)){toast('Part '+(hi+1)+' has no headline. Write the main headline, or one for that part.','error');return;}}
+    spOut.forEach(function(x){try{URL.revokeObjectURL(x.url);}catch(e){}});spOut=[];spShowList();
+    btn.dataset.busy='1';btn.disabled=true;
+    var s0=B.start,e0=B.end,h0=st.head,failed=false;
+    awakeOn();
+    try{
+      for(var i=0;i<pl.n&&!failed;i++){
+        B.start=s0+i*pl.per;B.end=(i===pl.n-1)?e0:s0+(i+1)*pl.per;T=B.start;
+        var tag='PART '+(i+1)+'/'+pl.n,hh=hOf(i);
+        st.head=o.lab?(hh?hh+'\n'+tag:tag):hh;
+        var blob=null;
+        for(var tr=0;tr<2&&!blob;tr++){
+          batchMode={title:'Part '+(i+1)+' of '+pl.n,blob:null,err:false};cancel=false;
+          say((tr?'Trying part ':'Making part ')+(i+1)+' of '+pl.n+(tr?' again, slower…':'…'));
+          try{await make(tr);}catch(e){}
+          blob=batchMode&&batchMode.blob;
+          if(cancel)break;
+        }
+        if(!blob){failed=true;break;}
+        var base='buza-part-'+(i+1)+'-of-'+pl.n;
+        spOut.push({blob:blob,url:URL.createObjectURL(blob),name:base+'.mp4',label:'Part '+(i+1)+' of '+pl.n,dur:B.end-B.start});
+        batchMode=null;spShowList();
+      }
+      say(failed?(spOut.length+' of '+pl.n+' made. '+(cancel?'Stopped.':'A part could not be made on this device.')+' You can save the ones that are ready.'):'✅ All '+pl.n+' parts are ready. Save them below.');
+      if(!failed)toast('All parts are ready.','success');
+    }catch(e){say('Something failed. '+spOut.length+' of '+pl.n+' are ready.');}
+    finally{batchMode=null;B.start=s0;B.end=e0;st.head=h0;awakeOff();btn.disabled=false;delete btn.dataset.busy;renderTL();draw();spShowList();}
   }
   async function splitRun(btn,o){
     if(BR()){toast('Posting is for the site owner. Press Save video instead.','error');return;}
@@ -1136,7 +1189,7 @@
       for(var i=0;i<pl.n&&!failed;i++){
         B.start=s0+i*pl.per;B.end=(i===pl.n-1)?e0:s0+(i+1)*pl.per;T=B.start;
         var tag='PART '+(i+1)+'/'+pl.n;
-        var hh=hOf(i);st.head=hh?hh+'\n'+tag:tag;
+        var hh=hOf(i);st.head=o.lab===false?hh:(hh?hh+'\n'+tag:tag);
         batchMode={title:'Part '+(i+1)+' of '+pl.n,blob:null,err:false};cancel=false;
         say('Making part '+(i+1)+' of '+pl.n+'…');
         await make(0);
@@ -1151,7 +1204,7 @@
             if(pr.error||!pr.data||pr.data.error)throw new Error('prepare');
             var up=await sb.storage.from('social-videos').uploadToSignedUrl(pr.data.path,pr.data.token,bl,{contentType:'video/mp4'});
             if(up.error)throw new Error('upload');
-            var cap=(o.cap?o.cap+'\n\n':'')+(hd?hd+' · ':'')+tg.charAt(0)+tg.slice(1).toLowerCase();
+            var cap=(o.cap?o.cap+'\n\n':'')+(hd?hd:'')+(o.lab===false?'':(hd?' · ':'')+tg.charAt(0)+tg.slice(1).toLowerCase());
             var rs=await sb.rpc('schedule_video',{p_path:pr.data.path,p_caption:cap,p_gap:o.gap});
             if(rs.error)throw new Error('schedule');
             if(o.yt){var ys=await sb.rpc('schedule_youtube',{p_path:pr.data.path,p_title:(hd?hd+' ':'')+tg,p_desc:cap+(B.h>=B.w?'\n\n#Shorts':'')});void ys;}
