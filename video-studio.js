@@ -799,69 +799,82 @@
   }
   /* ===== Football results card (live scores come straight from the internet; nothing is stored) ===== */
   var FBL=[['eng.1','Premier League'],['eng.2','Championship'],['eng.3','League One'],['eng.4','League Two'],['esp.1','La Liga'],['ita.1','Serie A'],['ger.1','Bundesliga'],['fra.1','Ligue 1'],['uefa.champions','Champions League'],['uefa.europa','Europa League'],['uefa.europa.conf','Conference League'],['caf.champions','CAF Champions League'],['caf.confederation','CAF Confederation Cup'],['caf.nations','Africa Cup of Nations'],['ned.1','Eredivisie'],['por.1','Liga Portugal'],['sco.1','Scottish Premiership'],['tur.1','Super Lig'],['sau.1','Saudi Pro League'],['usa.1','MLS'],['bra.1','Brasileirao'],['eng.fa','FA Cup'],['eng.league_cup','Carabao Cup'],['esp.copa_del_rey','Copa del Rey'],['fifa.world','World Cup']];
-  var FBA={yanga:'young africans',yanga:'young africans',yng:'young africans',simba:'simba sc',azam:'azam fc',epl:'premier league',nbc:'tanzania premier league',ligi:'tanzania premier league',tanzania:'tanzania premier league',ucl:'champions league',caf:'caf champions league'};
-  var FB={list:[],t:0,sel:null,M:null,theme:0,size:'45',imgs:{},tm:0,edited:false,view:'list',loading:false};
-  var FBT=[['#06124a','#1f65fb','#16d8e6'],['#052e16','#15803d','#facc15'],['#2a0a0a','#b91c1c','#fbbf24'],['#111827','#6d28d9','#f472b6']];
+  var FBA={yanga:'young africans',yng:'young africans',simba:'simba sc',azam:'azam fc',epl:'premier league',nbc:'tanzania premier league',upl:'tanzania premier league',npl:'tanzania premier league',ligi:'tanzania premier league',tanzania:'tanzania premier league',ucl:'champions league',caf:'caf'};
+  var FB={list:[],t:0,sel:null,M:null,theme:0,size:'45',imgs:{},tm:0,edited:false,view:'list',loading:false,err:'',route:-1,tok:0,liveOnly:false};
+  var FBT=[{a:'#0b1f6b',b:'#1f65fb',g:'#ffd23f',n:'Blue'},{a:'#052e16',b:'#16a34a',g:'#fde047',n:'Green'},{a:'#3b0a12',b:'#dc2626',g:'#fbbf24',n:'Red'},{a:'#1e1042',b:'#7c3aed',g:'#f0abfc',n:'Purple'}];
+  var FBR=[function(u){return u;},function(u){return 'https://api.allorigins.win/raw?url='+encodeURIComponent(u);},function(u){return 'https://corsproxy.io/?'+encodeURIComponent(u);},function(u){return 'https://api.codetabs.com/v1/proxy?quest='+encodeURIComponent(u);}];
+  function fbFetch(url,ms){return new Promise(function(res){var done=false,t=setTimeout(function(){if(!done){done=true;res(null);}},ms||9000);fetch(url,{cache:'no-store'}).then(function(r){return r.ok?r.json():null;}).then(function(j){if(!done){done=true;clearTimeout(t);res(j);}}).catch(function(){if(!done){done=true;clearTimeout(t);res(null);}});});}
+  async function fbProbe(){
+    var pu='https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard?limit=1';
+    var order=[];if(FB.route>=0)order.push(FB.route);for(var i=0;i<FBR.length;i++)if(order.indexOf(i)<0)order.push(i);
+    for(var k=0;k<order.length;k++){var j=await fbFetch(FBR[order[k]](pu),7000);if(j&&j.events!==undefined){FB.route=order[k];return true;}}
+    return false;
+  }
+  function fbGet(u){return fbFetch(FBR[Math.max(0,FB.route)](u),10000);}
   function fbDay(o){var d=new Date(Date.now()+o*86400000);return d.getUTCFullYear()+('0'+(d.getUTCMonth()+1)).slice(-2)+('0'+d.getUTCDate()).slice(-2);}
+  function fbDash(o){var d=new Date(Date.now()+o*86400000);return d.getUTCFullYear()+'-'+('0'+(d.getUTCMonth()+1)).slice(-2)+'-'+('0'+d.getUTCDate()).slice(-2);}
   function fbParse(j,lab){var out=[];((j&&j.events)||[]).forEach(function(e){try{var c=e.competitions[0],h=null,a=null;c.competitors.forEach(function(x){if(x.homeAway==='home')h=x;else a=x;});if(!h||!a)return;
     var tp=e.status&&e.status.type||{},stt=tp.state||'pre',goals=[];
     (c.details||[]).forEach(function(d){if(!d.scoringPlay)return;var side=(d.team&&String(d.team.id)===String(h.team.id))?'h':'a',nm=(d.athletesInvolved&&d.athletesInvolved[0]&&d.athletesInvolved[0].displayName)||'';
       goals.push({side:side,name:nm+(d.ownGoal?' (OG)':'')+(d.penaltyKick?' (P)':''),min:(d.clock&&d.clock.displayValue)||''});});
-    var tm=function(x){return {name:x.team.displayName||x.team.name||'',abbr:x.team.abbreviation||'',logo:x.team.logo||'',score:x.score===undefined?'':String(x.score)};};
-    var hs=tm(h),as=tm(a);
-    out.push({id:e.id,src:'espn',lg:lab,league:(j.leagues&&j.leagues[0]&&j.leagues[0].name)||lab,t:Date.parse(e.date),state:stt,detail:tp.shortDetail||'',clock:(e.status&&e.status.displayClock)||'',
-      h:hs,a:as,goals:goals});}catch(x){}});return out;}
+    var tm=function(x){return {name:x.team.displayName||x.team.name||'',abbr:x.team.abbreviation||'',logo:x.team.logo||'',color:x.team.color?('#'+x.team.color):'',score:x.score===undefined?'':String(x.score)};};
+    out.push({id:e.id,src:'espn',lg:lab,league:lab,t:Date.parse(e.date),state:stt,detail:tp.shortDetail||'',clock:(e.status&&e.status.displayClock)||'',h:tm(h),a:tm(a),goals:goals});}catch(x){}});return out;}
   async function fbLoad(force){
     if(FB.loading)return;if(!force&&FB.list.length&&Date.now()-FB.t<60000){fbRender();return;}
-    FB.loading=true;fbRender();
-    var d1=fbDay(-1),d2=fbDay(1),jobs=FBL.map(function(l){return fetch('https://site.api.espn.com/apis/site/v2/sports/soccer/'+l[0]+'/scoreboard?dates='+d1+'-'+d2+'&limit=100').then(function(r){return r.ok?r.json():null;}).then(function(j){return fbParse(j,l[1]);}).catch(function(){return [];});});
-    // Tanzanian league (best effort)
-    jobs.push(Promise.all([-1,0,1].map(function(o){var d=new Date(Date.now()+o*86400000),ds=d.getUTCFullYear()+'-'+('0'+(d.getUTCMonth()+1)).slice(-2)+'-'+('0'+d.getUTCDate()).slice(-2);
-      return fetch('https://www.thesportsdb.com/api/v1/json/3/eventsday.php?d='+ds+'&l=Tanzanian%20Premier%20League').then(function(r){return r.ok?r.json():null;}).catch(function(){return null;});})).then(function(arr){var out=[];
-      arr.forEach(function(j){((j&&j.events)||[]).forEach(function(e){var st=String(e.strStatus||'').toUpperCase(),done=/^(FT|AET|PEN|AOT)/.test(st),live=/^(1H|2H|HT|ET|LIVE|\d)/.test(st)&&!done;
-        out.push({id:'t'+e.idEvent,src:'tsdb',lg:'NBC Premier League',league:e.strLeague||'NBC Premier League',t:Date.parse((e.strTimestamp||'').replace(' ','T')+(/Z|\+/.test(e.strTimestamp||'')?'':'Z'))||Date.now(),state:done?'post':(live?'in':'pre'),detail:st,clock:e.strProgress||'',
-          h:{name:e.strHomeTeam,abbr:'',logo:e.strHomeTeamBadge||'',score:e.intHomeScore==null?'':String(e.intHomeScore)},a:{name:e.strAwayTeam,abbr:'',logo:e.strAwayTeamBadge||'',score:e.intAwayScore==null?'':String(e.intAwayScore)},goals:[]});});});return out;}).catch(function(){return [];}));
+    FB.loading=true;FB.err='';fbRender();
+    var ok=await fbProbe();
+    if(!ok){FB.loading=false;FB.err='net';FB.list=[];fbRender();return;}
+    var d1=fbDay(-1),d2=fbDay(1),jobs=FBL.map(function(l){return fbGet('https://site.api.espn.com/apis/site/v2/sports/soccer/'+l[0]+'/scoreboard?dates='+d1+'-'+d2+'&limit=100').then(function(j){return fbParse(j,l[1]);});});
+    jobs.push(Promise.all([-1,0,1].map(function(o){return fbGet('https://www.thesportsdb.com/api/v1/json/3/eventsday.php?d='+fbDash(o)+'&l=Tanzanian%20Premier%20League');})).then(function(arr){var out=[];
+      arr.forEach(function(j){((j&&j.events)||[]).forEach(function(e){var sx=String(e.strStatus||'').toUpperCase(),done=/^(FT|AET|PEN|AOT)/.test(sx),live=/^(1H|2H|HT|ET|LIVE|\d)/.test(sx)&&!done;
+        out.push({id:'t'+e.idEvent,src:'tsdb',lg:'NBC Premier League',league:'NBC Premier League',t:Date.parse((e.strTimestamp||'').replace(' ','T')+(/Z|\+/.test(e.strTimestamp||'')?'':'Z'))||Date.now(),state:done?'post':(live?'in':'pre'),detail:sx,clock:e.strProgress||'',
+          h:{name:e.strHomeTeam,abbr:'',logo:e.strHomeTeamBadge||'',color:'',score:e.intHomeScore==null?'':String(e.intHomeScore)},a:{name:e.strAwayTeam,abbr:'',logo:e.strAwayTeamBadge||'',color:'',score:e.intAwayScore==null?'':String(e.intAwayScore)},goals:[]});});});return out;}));
     var res=await Promise.all(jobs),all=[];res.forEach(function(r){all=all.concat(r);});
     var seen={};FB.list=all.filter(function(m){var k=m.src+m.id;if(seen[k])return false;seen[k]=1;return true;});FB.t=Date.now();FB.loading=false;
     fbRender();
   }
   function fbNorm(s){return String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();}
   function fbWhen(t){try{return new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Dar_es_Salaam',weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(t)).replace(',','')+' EAT';}catch(e){return '';}}
-  function fbStatus(m){if(m.state==='in'){var cl=String(m.clock||'').replace(/'$/,'');if(/half|ht/i.test(m.detail)&&!/'/.test(m.detail))return 'HALF TIME';return 'LIVE'+(cl&&cl!=="0"?' '+cl+"'":'');}if(m.state==='post')return 'FULL TIME';return fbWhen(m.t);}
+  function fbStatus(m){if(m.state==='in'){var cl=String(m.clock||'').replace(/'$/,'');if(/half|\bht\b/i.test(m.detail)&&!/'/.test(m.detail))return 'HALF TIME';return 'LIVE'+(cl&&cl!=='0'?' '+cl+"'":'');}if(m.state==='post')return 'FULL TIME';return fbWhen(m.t);}
+  function fbEsc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');}
+  function fbBadge(t){var u=t.logo?'<img src="'+fbEsc(t.logo)+'" alt="" referrerpolicy="no-referrer" onerror="this.remove()">':'';return '<span class="fbbd">'+u+'<i>'+fbEsc((t.abbr||t.name.replace(/[^A-Za-z]/g,'')).slice(0,3).toUpperCase())+'</i></span>';}
   function fbShow(){
     var q=fbNorm($('fb-q').value),box=$('fb-list');if(!box)return;
     var words=q.split(' ').filter(Boolean).map(function(w){return FBA[w]||w;}).join(' ').split(' ').filter(Boolean);
-    var arr=FB.list.filter(function(m){if(FB.liveOnly&&m.state!=='in')return false;if(!words.length)return true;var hay=fbNorm(m.h.name+' '+m.a.name+' '+m.league+' '+m.lg);return words.every(function(w){return hay.indexOf(w)>=0;});});
-    var now=Date.now();arr.sort(function(x,y){var r=function(m){return m.state==='in'?0:(m.state==='pre'?1:2);};var rx=r(x),ry=r(y);if(rx!==ry)return rx-ry;return rx===2?(y.t-x.t):(x.t-y.t);});
+    var arr=FB.list.filter(function(m){if(FB.liveOnly&&m.state!=='in')return false;if(!words.length)return true;var hay=fbNorm(m.h.name+' '+m.a.name+' '+m.league);return words.every(function(w){return hay.indexOf(w)>=0;});});
+    arr.sort(function(x,y){var r=function(m){return m.state==='in'?0:(m.state==='pre'?1:2);};var rx=r(x),ry=r(y);if(rx!==ry)return rx-ry;return rx===2?(y.t-x.t):(x.t-y.t);});
     box.innerHTML='';
-    if(FB.loading){box.innerHTML='<div class="fbm">Loading matches…</div>';return;}
-    if(!arr.length){box.innerHTML='<div class="fbm">'+(FB.list.length?'No match found for “'+$('fb-q').value.replace(/</g,'')+'”.':'Could not load matches (check your internet).')+'<br>You can still use <b>✍ Add a match by hand</b> below — good for Tanzanian matches.</div>';return;}
-    arr.slice(0,80).forEach(function(m){var row=document.createElement('button');row.type='button';row.className='fbr';var live=m.state==='in';
-      row.innerHTML='<span class="fbl">'+m.league.replace(/</g,'')+'</span><span class="fbt">'+m.h.name.replace(/</g,'')+'<b>'+(m.state==='pre'?'vs':(m.h.score+' - '+m.a.score))+'</b>'+m.a.name.replace(/</g,'')+'</span><span class="fbs'+(live?' lv':'')+'">'+fbStatus(m)+'</span>';
+    if(FB.loading){box.innerHTML='<div class="fbm"><div class="fbsp"></div>Loading matches…</div>';return;}
+    if(FB.err==='net'){box.innerHTML='<div class="fbm">⚠️ Could not reach the live score service from this phone or network.<br>Tap <b>↻ Refresh</b> to try again, or use <b>✍ Add a match by hand</b> below.</div>';return;}
+    if(!arr.length){box.innerHTML='<div class="fbm">'+(FB.liveOnly?'No match is live right now.':(FB.list.length?'No match found for “'+fbEsc($('fb-q').value)+'”.':'No matches found.'))+'<br>Tanzanian match? Use <b>✍ Add a match by hand</b> below.</div>';return;}
+    var lastL='';
+    arr.slice(0,100).forEach(function(m){
+      if(m.league!==lastL){lastL=m.league;var hd=document.createElement('div');hd.className='fbh';hd.textContent=m.league;box.appendChild(hd);}
+      var row=document.createElement('button');row.type='button';row.className='fbr';var live=m.state==='in';
+      row.innerHTML='<div class="fbtm">'+fbBadge(m.h)+'<span>'+fbEsc(m.h.name)+'</span></div><div class="fbmid"><b>'+(m.state==='pre'?'VS':fbEsc(m.h.score+' - '+m.a.score))+'</b><em class="'+(live?'lv':'')+'">'+(live?'<u></u>':'')+fbEsc(fbStatus(m))+'</em></div><div class="fbtm r"><span>'+fbEsc(m.a.name)+'</span>'+fbBadge(m.a)+'</div>';
       row.onclick=function(){fbPick(m);};box.appendChild(row);});
   }
-  function fbRender(){if(!$('fb'))return;$('fb-lv').style.display=FB.view==='list'?'':'none';$('fb-cd').style.display=FB.view==='card'?'':'none';if(FB.view==='list')fbShow();}
-  function fbPick(m){FB.sel=m;FB.edited=false;FB.M=fbModel(m);FB.view='card';fbForm();fbRender();fbDrawCard();clearInterval(FB.tm);if(m.src==='espn')FB.tm=setInterval(fbRefresh,60000);}
+  function fbRender(){if(!$('fb'))return;$('fb-lv').style.display=FB.view==='list'?'':'none';$('fb-cd').style.display=FB.view==='card'?'':'none';$('fb-bar').style.display=FB.view==='card'?'flex':'none';if(FB.view==='list')fbShow();}
+  function fbPick(m){FB.sel=m;FB.edited=false;FB.M=fbModel(m);FB.view='card';fbForm();fbRender();fbDrawCard();clearInterval(FB.tm);if(m.src==='espn')FB.tm=setInterval(function(){if(FB.view==='card'&&FB.sel&&!FB.edited&&$('fb'))fbUpdate(true);},60000);}
   function fbModel(m){var hg=[],ag=[];m.goals.forEach(function(g){(g.side==='h'?hg:ag).push((g.name?g.name+' ':'')+g.min);});
-    return {league:m.league,home:m.h.name,away:m.a.name,hl:m.h.logo,al:m.a.logo,hab:m.h.abbr,aab:m.a.abbr,hs:m.h.score===''?'0':m.h.score,as:m.a.score===''?'0':m.a.score,state:(m.state==='in'&&/half|\bht\b/i.test(m.detail)&&!/'/.test(m.detail))?'ht':m.state,minute:m.state==='in'?String(m.clock||'').replace(/'$/,''):'',t:m.t,hg:hg.join('\n'),ag:ag.join('\n'),line:''};}
-  function fbManual(){FB.sel=null;FB.edited=true;FB.M={league:'NBC Premier League',home:'Young Africans',away:'Simba SC',hl:'',al:'',hab:'YAN',aab:'SIM',hs:'0',as:'0',state:'in',minute:'1',t:Date.now(),hg:'',ag:'',line:''};FB.view='card';clearInterval(FB.tm);fbForm();fbRender();fbDrawCard();}
-  var fbRefresh=null;
-  async function fbUpdate(){
+    return {league:m.league,home:m.h.name,away:m.a.name,hl:m.h.logo,al:m.a.logo,hc:m.h.color,ac:m.a.color,hab:m.h.abbr,aab:m.a.abbr,hs:m.h.score===''?'0':m.h.score,as:m.a.score===''?'0':m.a.score,state:(m.state==='in'&&/half|\bht\b/i.test(m.detail)&&!/'/.test(m.detail))?'ht':m.state,minute:m.state==='in'?String(m.clock||'').replace(/'$/,''):'',t:m.t,hg:hg.join('\n'),ag:ag.join('\n'),line:''};}
+  function fbManual(){FB.sel=null;FB.edited=true;FB.M={league:'NBC Premier League',home:'Young Africans',away:'Simba SC',hl:'',al:'',hc:'',ac:'',hab:'YAN',aab:'SIM',hs:'0',as:'0',state:'in',minute:'1',t:Date.now(),hg:'',ag:'',line:''};FB.view='card';clearInterval(FB.tm);fbForm();fbRender();fbDrawCard();$('fb-det').open=true;}
+  async function fbUpdate(quiet){
     var m=FB.sel;if(!m){toast('This match was typed by hand, so there is nothing to update.','error');return;}
-    var slug=(FBL.filter(function(l){return l[1]===m.lg;})[0]||[])[0];if(!slug){await fbLoad(true);}
-    else{try{var j=await fetch('https://site.api.espn.com/apis/site/v2/sports/soccer/'+slug+'/scoreboard?dates='+fbDay(-1)+'-'+fbDay(1)+'&limit=100').then(function(r){return r.json();});var nl=fbParse(j,m.lg);FB.list=FB.list.filter(function(x){return !(x.src==='espn'&&x.lg===m.lg);}).concat(nl);}catch(e){toast('Could not update. Check your internet.','error');return;}}
-    var nm=FB.list.filter(function(x){return x.src===m.src&&x.id===m.id;})[0];if(!nm){toast('Match not found any more.','error');return;}
-    FB.sel=nm;FB.M=fbModel(nm);FB.edited=false;fbForm();fbDrawCard();toast('Score updated.','success');
+    var slug=(FBL.filter(function(l){return l[1]===m.lg;})[0]||[])[0];
+    if(slug){var j=await fbGet('https://site.api.espn.com/apis/site/v2/sports/soccer/'+slug+'/scoreboard?dates='+fbDay(-1)+'-'+fbDay(1)+'&limit=100');if(!j){if(!quiet)toast('Could not update. Check your internet.','error');return;}var nl=fbParse(j,m.lg);FB.list=FB.list.filter(function(x){return !(x.src==='espn'&&x.lg===m.lg);}).concat(nl);}
+    else{await fbLoad(true);}
+    var nm=FB.list.filter(function(x){return x.src===m.src&&x.id===m.id;})[0];if(!nm){if(!quiet)toast('Match not found any more.','error');return;}
+    var line=FB.M.line;FB.sel=nm;FB.M=fbModel(nm);FB.M.line=line;FB.edited=false;fbForm();fbDrawCard();if(!quiet)toast('Score updated.','success');
   }
-  fbRefresh=function(){if(FB.view==='card'&&FB.sel&&!FB.edited&&$('fb'))fbUpdate();};
   function fbForm(){
-    var M=FB.M,f=$('fb-form');if(!M||!f)return;var i='width:100%;padding:.5rem .6rem;border-radius:10px;background:#0b0d11;color:#eceff4;border:1px solid #303642;font-size:.95rem',E=function(s){return String(s).replace(/"/g,'&quot;').replace(/</g,'');};
-    f.innerHTML='<div class="fbg"><label>Home team<input id="fb-hn" style="'+i+'" value="'+E(M.home)+'"></label><label>Away team<input id="fb-an" style="'+i+'" value="'+E(M.away)+'"></label></div>'+
-      '<div class="fbg"><label>Home goals<input id="fb-hs" inputmode="numeric" style="'+i+'" value="'+E(M.hs)+'"></label><label>Away goals<input id="fb-as" inputmode="numeric" style="'+i+'" value="'+E(M.as)+'"></label></div>'+
-      '<div class="fbg"><label>Status<select id="fb-st" style="'+i+'"><option value="in">LIVE</option><option value="ht">Half time</option><option value="post">Full time</option><option value="pre">Not started</option></select></label><label>Minute (live)<input id="fb-mn" inputmode="numeric" style="'+i+'" value="'+E(M.minute)+'"></label></div>'+
-      '<label>League / competition<input id="fb-lg" style="'+i+'" value="'+E(M.league)+'"></label>'+
-      '<div class="fbg"><label>Home scorers (one per line)<textarea id="fb-hg" rows="3" style="'+i+'">'+E(M.hg)+'</textarea></label><label>Away scorers (one per line)<textarea id="fb-ag" rows="3" style="'+i+'">'+E(M.ag)+'</textarea></label></div>'+
-      '<label>Extra line (optional, e.g. YANGA YASHINDA!)<input id="fb-ln" style="'+i+'" value="'+E(M.line)+'"></label>';
+    var M=FB.M,f=$('fb-form');if(!M||!f)return;
+    f.innerHTML='<div class="fbg"><label>Home team<input id="fb-hn" value="'+fbEsc(M.home)+'"></label><label>Away team<input id="fb-an" value="'+fbEsc(M.away)+'"></label></div>'+
+      '<div class="fbg"><label>Home goals<input id="fb-hs" inputmode="numeric" value="'+fbEsc(M.hs)+'"></label><label>Away goals<input id="fb-as" inputmode="numeric" value="'+fbEsc(M.as)+'"></label></div>'+
+      '<div class="fbg"><label>Status<select id="fb-st"><option value="in">LIVE</option><option value="ht">Half time</option><option value="post">Full time</option><option value="pre">Not started</option></select></label><label>Minute (live)<input id="fb-mn" inputmode="numeric" value="'+fbEsc(M.minute)+'"></label></div>'+
+      '<label>League / competition<input id="fb-lg" value="'+fbEsc(M.league)+'"></label>'+
+      '<div class="fbg"><label>Home scorers (one per line)<textarea id="fb-hg" rows="3">'+fbEsc(M.hg)+'</textarea></label><label>Away scorers (one per line)<textarea id="fb-ag" rows="3">'+fbEsc(M.ag)+'</textarea></label></div>'+
+      '<label>Extra line (e.g. YANGA YASHINDA!)<input id="fb-ln" value="'+fbEsc(M.line)+'"></label>';
     $('fb-st').value=M.state;
     var map={'fb-hn':'home','fb-an':'away','fb-hs':'hs','fb-as':'as','fb-mn':'minute','fb-lg':'league','fb-hg':'hg','fb-ag':'ag','fb-ln':'line'};
     Object.keys(map).forEach(function(id){$(id).oninput=function(){FB.M[map[id]]=this.value;FB.edited=true;fbDrawCard();};});
@@ -869,68 +882,104 @@
   }
   function fbImg(u){return new Promise(function(res){if(!u)return res(null);if(FB.imgs[u]!==undefined)return res(FB.imgs[u]);var im=new Image();im.crossOrigin='anonymous';var done=false,fin=function(v){if(done)return;done=true;FB.imgs[u]=v;res(v);};im.onload=function(){fin(im);};im.onerror=function(){fin(null);};setTimeout(function(){fin(null);},5000);im.src=u;});}
   function fbRR(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();}
-  function fbFit(c,txt,maxw,fs,wt){var f=fs;do{c.font=wt+' '+f+'px '+HFONT;if(c.measureText(txt).width<=maxw)break;f-=2;}while(f>22);return f;}
+  function fbFit(c,txt,maxw,fs,wt){var f=fs;do{c.font=wt+' '+f+'px '+HFONT;if(c.measureText(txt).width<=maxw)break;f-=2;}while(f>20);return f;}
+  function fbRgba(hex,a){var h=String(hex||'').replace('#','');if(h.length===3)h=h.replace(/(.)/g,'$1$1');if(!/^[0-9a-f]{6}$/i.test(h))return null;return 'rgba('+parseInt(h.slice(0,2),16)+','+parseInt(h.slice(2,4),16)+','+parseInt(h.slice(4,6),16)+','+a+')';}
   async function fbDraw(c,W,H,M,hi,ai,th){
-    var P=FBT[th%FBT.length],g=c.createLinearGradient(0,0,W*0.5,H);g.addColorStop(0,P[0]);g.addColorStop(1,P[1]);c.fillStyle=g;c.fillRect(0,0,W,H);
-    // pitch lines
-    c.save();c.globalAlpha=0.09;c.strokeStyle='#fff';c.lineWidth=6;c.beginPath();c.arc(W/2,H*0.42,W*0.26,0,Math.PI*2);c.stroke();c.beginPath();c.moveTo(0,H*0.42);c.lineTo(W,H*0.42);c.stroke();c.strokeRect(-20,H*0.42-W*0.3,W*0.28,W*0.6);c.strokeRect(W-W*0.28+20,H*0.42-W*0.3,W*0.28,W*0.6);c.restore();
-    c.save();c.globalAlpha=0.06;c.fillStyle='#fff';for(var k=-2;k<10;k++){c.save();c.translate(0,0);c.rotate(-0.25);c.fillRect(k*W*0.2,-H*0.2,W*0.1,H*1.6);c.restore();}c.restore();
-    var cx=W/2,top=H*0.045;
-    if(LOGO.wh){var lw=W*0.2,lh=lw*LOGO.wh.naturalHeight/LOGO.wh.naturalWidth;c.drawImage(LOGO.wh,cx-lw/2,top,lw,lh);top+=lh+H*0.02;}
+    var P=FBT[th%FBT.length],cx=W/2;
+    // base: deep gradient
+    var g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,'#04060f');g.addColorStop(0.45,P.a);g.addColorStop(1,'#04060f');c.fillStyle=g;c.fillRect(0,0,W,H);
+    // team-colour glows
+    var gl=function(x,y,r,col){var rg=c.createRadialGradient(x,y,0,x,y,r);rg.addColorStop(0,col);rg.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=rg;c.fillRect(0,0,W,H);};
+    var cy=H*0.525;
+    gl(W*0.12,cy,W*0.7,fbRgba(M.hc,0.55)||'rgba(31,101,251,.55)');gl(W*0.88,cy,W*0.7,fbRgba(M.ac,0.55)||fbRgba(P.b,0.55));
+    // stadium light beams
+    c.save();[0.12,0.34,0.66,0.88].forEach(function(px,i){var lg=c.createLinearGradient(W*px,0,W*(px+(i<2?0.18:-0.18)),H*0.6);lg.addColorStop(0,'rgba(255,255,255,.20)');lg.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=lg;c.beginPath();c.moveTo(W*px-W*0.03,0);c.lineTo(W*px+W*0.03,0);c.lineTo(W*(px+(i<2?0.30:-0.30))+W*0.12,H*0.6);c.lineTo(W*(px+(i<2?0.30:-0.30))-W*0.12,H*0.6);c.closePath();c.fill();});c.restore();
+    // pitch lines at the bottom (perspective glow)
+    c.save();c.globalAlpha=0.16;c.strokeStyle='#fff';c.lineWidth=5;var py=H*0.72;c.beginPath();c.moveTo(0,py);c.lineTo(W,py);c.stroke();c.beginPath();c.ellipse(cx,py+H*0.12,W*0.3,H*0.06,0,Math.PI,Math.PI*2);c.stroke();c.beginPath();c.moveTo(cx-W*0.5,H);c.lineTo(cx-W*0.12,py);c.moveTo(cx+W*0.5,H);c.lineTo(cx+W*0.12,py);c.stroke();c.restore();
+    // dots texture
+    c.save();c.globalAlpha=0.05;c.fillStyle='#fff';for(var yy=0;yy<H;yy+=26)for(var xx=((yy/26)%2)*13;xx<W;xx+=26){c.fillRect(xx,yy,2,2);}c.restore();
+    // header
+    var top=H*0.04;
+    if(LOGO.wh){var lw=W*0.19,lh=lw*LOGO.wh.naturalHeight/LOGO.wh.naturalWidth;c.drawImage(LOGO.wh,cx-lw/2,top,lw,lh);top+=lh+H*0.016;}
+    var live=M.state==='in',head=live?'LIVE SCORE':(M.state==='post'?'FINAL RESULT':(M.state==='ht'?'HALF TIME':'MATCH DAY'));
+    c.textAlign='center';c.textBaseline='middle';c.font='800 '+W*0.034+'px '+HFONT;c.fillStyle=P.g;
+    var hdw=c.measureText(head).width,sp=W*0.03;c.fillText(head,cx,top+W*0.02);
+    c.fillStyle=P.g;c.fillRect(cx-hdw/2-sp-W*0.08,top+W*0.02-1.5,W*0.08,3);c.fillRect(cx+hdw/2+sp,top+W*0.02-1.5,W*0.08,3);top+=W*0.06;
     // league chip
-    var lg=(M.league||'').toUpperCase();c.textAlign='center';c.textBaseline='middle';var lf=fbFit(c,lg,W*0.8,W*0.042,'800');c.font='800 '+lf+'px '+HFONT;var lwid=c.measureText(lg).width+W*0.07,lh2=lf*1.9;
-    fbRR(c,cx-lwid/2,top,lwid,lh2,lh2/2);c.fillStyle='rgba(255,255,255,.14)';c.fill();c.fillStyle='#fff';c.fillText(lg,cx,top+lh2/2+2);top+=lh2+H*0.02;
-    // status pill
-    var live=M.state==='in',stx=M.state==='in'?('LIVE'+(M.minute?" "+String(M.minute).replace(/'/g,'')+"'":'')):(M.state==='ht'?'HALF TIME':(M.state==='post'?'FULL TIME':fbWhen(M.t)));
-    var sf=W*0.04;c.font='800 '+sf+'px '+HFONT;var sw=c.measureText(stx).width+W*0.08+(live?W*0.035:0),sh=sf*1.9;
-    fbRR(c,cx-sw/2,top,sw,sh,sh/2);c.fillStyle=live?'#e11d48':(M.state==='post'?'#0b0d11':P[2]);c.fill();c.fillStyle=(M.state==='pre'||M.state==='ht')?'#0b0d11':'#fff';c.fillText(stx,cx+(live?W*0.017:0),top+sh/2+2);
-    if(live){c.beginPath();c.arc(cx-sw/2+W*0.045,top+sh/2,sf*0.17,0,Math.PI*2);c.fillStyle='#fff';c.fill();}
+    var lgt=(M.league||'').toUpperCase(),lf=fbFit(c,lgt,W*0.8,W*0.04,'800');c.font='800 '+lf+'px '+HFONT;var lwid=c.measureText(lgt).width+W*0.08,lh2=lf*1.9;
+    fbRR(c,cx-lwid/2,top,lwid,lh2,lh2/2);c.fillStyle='rgba(255,255,255,.12)';c.fill();c.strokeStyle='rgba(255,255,255,.35)';c.lineWidth=2;c.stroke();c.fillStyle='#fff';c.fillText(lgt,cx,top+lh2/2+2);
+    // glass scoreboard
+    var px=W*0.05,pw=W*0.9,py2=cy-W*0.24,ph=W*0.54;
+    c.save();c.shadowColor='rgba(0,0,0,.45)';c.shadowBlur=50;c.shadowOffsetY=18;fbRR(c,px,py2,pw,ph,W*0.06);c.fillStyle='rgba(8,12,30,.55)';c.fill();c.restore();
+    var gg=c.createLinearGradient(0,py2,0,py2+ph);gg.addColorStop(0,'rgba(255,255,255,.20)');gg.addColorStop(0.5,'rgba(255,255,255,.05)');gg.addColorStop(1,'rgba(255,255,255,.10)');fbRR(c,px,py2,pw,ph,W*0.06);c.fillStyle=gg;c.fill();c.strokeStyle='rgba(255,255,255,.38)';c.lineWidth=3;c.stroke();
+    // status pill on the panel edge
+    var stx=live?('LIVE'+(M.minute?" "+String(M.minute).replace(/'/g,'')+"'":'')):(M.state==='ht'?'HALF TIME':(M.state==='post'?'FULL TIME':fbWhen(M.t)));
+    var sf=W*0.036;c.font='900 '+sf+'px '+HFONT;var sw=c.measureText(stx).width+W*0.09+(live?W*0.035:0),sh=sf*1.95,sy=py2-sh/2;
+    fbRR(c,cx-sw/2,sy,sw,sh,sh/2);var pg=c.createLinearGradient(0,sy,0,sy+sh);if(live){pg.addColorStop(0,'#fb3b64');pg.addColorStop(1,'#be123c');}else if(M.state==='post'){pg.addColorStop(0,'#2a2f3d');pg.addColorStop(1,'#0b0d11');}else{pg.addColorStop(0,P.g);pg.addColorStop(1,'#f59e0b');}c.fillStyle=pg;c.fill();c.strokeStyle='rgba(255,255,255,.5)';c.lineWidth=2;c.stroke();
+    c.fillStyle=(M.state==='pre'||M.state==='ht')?'#0b0d11':'#fff';c.font='900 '+sf+'px '+HFONT;c.fillText(stx,cx+(live?W*0.017:0),sy+sh/2+2);if(live){c.beginPath();c.arc(cx-sw/2+W*0.045,sy+sh/2,sf*0.17,0,Math.PI*2);c.fillStyle='#fff';c.fill();}
     // teams
-    var cy=H*0.43,R=W*0.125,lx=W*0.2,rx=W*0.8;
-    var team=function(x,name,img,ab){c.save();c.beginPath();c.arc(x,cy,R,0,Math.PI*2);c.fillStyle='#ffffff';c.fill();c.shadowColor='rgba(0,0,0,.35)';c.shadowBlur=30;c.fill();c.restore();
-      if(img){c.save();c.beginPath();c.arc(x,cy,R*0.99,0,Math.PI*2);c.clip();var k=Math.min(R*1.55/img.width,R*1.55/img.height);c.drawImage(img,x-img.width*k/2,cy-img.height*k/2,img.width*k,img.height*k);c.restore();}
-      else{c.fillStyle=P[1];c.font='900 '+R*0.62+'px '+HFONT;c.textAlign='center';c.textBaseline='middle';c.fillText((ab||name.replace(/[^A-Za-z]/g,'').slice(0,3)).toUpperCase().slice(0,3),x,cy+3);}
-      var nm=name.toUpperCase(),words=nm.split(' '),l1=nm,l2='';if(nm.length>14&&words.length>1){var mid=Math.ceil(words.length/2);l1=words.slice(0,mid).join(' ');l2=words.slice(mid).join(' ');}
-      var nf=Math.min(fbFit(c,l1,W*0.38,W*0.05,'900'),l2?fbFit(c,l2,W*0.38,W*0.05,'900'):99);c.font='900 '+nf+'px '+HFONT;c.fillStyle='#fff';c.textAlign='center';c.textBaseline='middle';c.fillText(l1,x,cy+R+nf*1.2);if(l2)c.fillText(l2,x,cy+R+nf*2.3);};
-    team(lx,M.home,hi,M.hab);team(rx,M.away,ai,M.aab);
+    var R=W*0.115,lx=W*0.2,rx=W*0.8,ty=cy;
+    var team=function(x,name,img,ab,col){var ring=fbRgba(col,0.95)||P.b;c.save();c.shadowColor=ring;c.shadowBlur=45;c.beginPath();c.arc(x,ty,R+W*0.012,0,Math.PI*2);c.fillStyle=ring;c.fill();c.restore();c.beginPath();c.arc(x,ty,R,0,Math.PI*2);c.fillStyle='#fff';c.fill();
+      if(img){c.save();c.beginPath();c.arc(x,ty,R*0.99,0,Math.PI*2);c.clip();var k=Math.min(R*1.5/img.width,R*1.5/img.height);c.drawImage(img,x-img.width*k/2,ty-img.height*k/2,img.width*k,img.height*k);c.restore();}
+      else{c.fillStyle=P.a;c.font='900 '+R*0.6+'px '+HFONT;c.textAlign='center';c.textBaseline='middle';c.fillText((ab||name.replace(/[^A-Za-z]/g,'').slice(0,3)).toUpperCase().slice(0,3),x,ty+3);}
+      var nm=name.toUpperCase(),words=nm.split(' '),l1=nm,l2='';if(nm.length>13&&words.length>1){var mid=Math.ceil(words.length/2);l1=words.slice(0,mid).join(' ');l2=words.slice(mid).join(' ');}
+      var nf=Math.min(fbFit(c,l1,W*0.36,W*0.046,'900'),l2?fbFit(c,l2,W*0.36,W*0.046,'900'):99);c.font='900 '+nf+'px '+HFONT;c.fillStyle='#fff';c.textAlign='center';c.textBaseline='middle';c.fillText(l1,x,ty+R+nf*1.35);if(l2)c.fillText(l2,x,ty+R+nf*2.4);};
+    team(lx,M.home,hi,M.hab,M.hc);team(rx,M.away,ai,M.aab,M.ac);
     // score
-    var showScore=M.state!=='pre',sc=showScore?(String(M.hs||0)+' - '+String(M.as||0)):'VS';c.fillStyle='#fff';c.textAlign='center';c.textBaseline='middle';var scf=fbFit(c,sc,W*0.31,W*0.18,'900');c.font='900 '+scf+'px '+HFONT;c.save();c.shadowColor='rgba(0,0,0,.4)';c.shadowBlur=24;c.fillText(sc,cx,cy-W*0.01);c.restore();
-    // scorers
-    var gy=cy+R+W*0.2,gf=W*0.034,lines=function(t){return String(t||'').split('\n').map(function(s){return s.trim();}).filter(Boolean).slice(0,7);};
-    c.font='700 '+gf+'px '+HFONT;c.fillStyle='rgba(255,255,255,.92)';var hl=lines(M.hg),al=lines(M.ag);
-    hl.forEach(function(s,i){c.textAlign='left';c.fillText('⚽ '+s,W*0.06,gy+i*gf*1.5,W*0.42);});al.forEach(function(s,i){c.textAlign='right';c.fillText('⚽ '+s,W*0.94,gy+i*gf*1.5,W*0.42);});
+    var showScore=M.state!=='pre',sc=showScore?(String(M.hs||0)+'  -  '+String(M.as||0)):'VS';c.textAlign='center';c.textBaseline='middle';var scf=fbFit(c,sc,W*0.3,W*0.19,'900');c.font='900 '+scf+'px '+HFONT;
+    c.save();c.shadowColor=P.g;c.shadowBlur=50;var sg=c.createLinearGradient(0,ty-scf/2,0,ty+scf/2);sg.addColorStop(0,'#ffffff');sg.addColorStop(1,'#cfe0ff');c.fillStyle=sg;c.fillText(sc,cx,ty);c.restore();
+    // scorers panel
+    var gy=py2+ph+H*0.025,gf=W*0.034,lines=function(t){return String(t||'').split('\n').map(function(s){return s.trim();}).filter(Boolean).slice(0,6);},hl=lines(M.hg),al=lines(M.ag),n=Math.max(hl.length,al.length);
+    if(n){var bh=n*gf*1.6+gf*1.2;fbRR(c,px,gy,pw,bh,W*0.04);c.fillStyle='rgba(8,12,30,.5)';c.fill();c.strokeStyle='rgba(255,255,255,.22)';c.lineWidth=2;c.stroke();c.fillStyle='rgba(255,255,255,.25)';c.fillRect(cx-1,gy+gf*0.5,2,bh-gf);
+      c.font='700 '+gf+'px '+HFONT;c.fillStyle='#fff';c.textBaseline='middle';
+      hl.forEach(function(s,i){c.textAlign='left';c.fillText('⚽ '+s,px+W*0.035,gy+gf*1.1+i*gf*1.6,pw/2-W*0.06);});al.forEach(function(s,i){c.textAlign='right';c.fillText(s+' ⚽',px+pw-W*0.035,gy+gf*1.1+i*gf*1.6,pw/2-W*0.06);});gy+=bh+H*0.02;}
     // extra line
-    var ex=(M.line||'').trim().toUpperCase();if(ex){var ef=fbFit(c,ex,W*0.82,W*0.06,'900');c.font='900 '+ef+'px '+HFONT;var ew=Math.min(W*0.9,c.measureText(ex).width+W*0.08),eh=ef*1.9,ey=H-H*0.17;fbRR(c,cx-ew/2,ey,ew,eh,eh/2);c.fillStyle=P[2];c.fill();c.fillStyle='#0b0d11';c.textAlign='center';c.fillText(ex,cx,ey+eh/2+2);}
+    var ex=(M.line||'').trim().toUpperCase();if(ex){var ef=fbFit(c,ex,W*0.8,W*0.06,'900');c.font='900 '+ef+'px '+HFONT;var ew=Math.min(W*0.92,c.measureText(ex).width+W*0.09),eh=ef*1.9,ey=Math.min(gy+H*0.01,H-H*0.15);fbRR(c,cx-ew/2,ey,ew,eh,eh/2);var eg=c.createLinearGradient(0,ey,0,ey+eh);eg.addColorStop(0,P.g);eg.addColorStop(1,'#f59e0b');c.fillStyle=eg;c.fill();c.fillStyle='#0b0d11';c.textAlign='center';c.textBaseline='middle';c.fillText(ex,cx,ey+eh/2+2);}
     // footer
-    c.fillStyle='rgba(255,255,255,.9)';c.textAlign='center';c.font='800 '+W*0.034+'px '+HFONT;c.fillText((BR()||'BUZA MEDIA').toUpperCase(),cx,H-H*0.05);
-    c.fillStyle=P[2];c.fillRect(cx-W*0.07,H-H*0.078,W*0.14,5);
+    c.fillStyle='rgba(255,255,255,.95)';c.textAlign='center';c.textBaseline='middle';c.font='800 '+W*0.034+'px '+HFONT;c.fillText((BR()||'BUZA MEDIA').toUpperCase(),cx,H-H*0.045);
+    var fg=c.createLinearGradient(cx-W*0.12,0,cx+W*0.12,0);fg.addColorStop(0,'rgba(255,255,255,0)');fg.addColorStop(0.5,P.g);fg.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=fg;c.fillRect(cx-W*0.12,H-H*0.075,W*0.24,4);
   }
   async function fbDrawCard(){
-    var cv2=$('fb-cv');if(!cv2||!FB.M)return;var tok=++FB.tok||(FB.tok=1);var W=1080,H=FB.size==='916'?1920:1350;
+    var cv2=$('fb-cv');if(!cv2||!FB.M)return;var tok=++FB.tok,W=1080,H=FB.size==='916'?1920:1350;
     var M=FB.M,hi=await fbImg(M.hl),ai=await fbImg(M.al);if(tok!==FB.tok)return;
     cv2.width=W;cv2.height=H;await fbDraw(cv2.getContext('2d'),W,H,M,hi,ai,FB.theme);
   }
   function fbBlob(){return new Promise(function(res){try{$('fb-cv').toBlob(function(b){res(b);},'image/png');}catch(e){res(null);}});}
   function fbName(){var M=FB.M||{};return 'result-'+String((M.home||'home')+'-vs-'+(M.away||'away')).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');}
+  var FBCSS='#fb{font-family:Inter,system-ui,sans-serif}#fb *{box-sizing:border-box}#fb .fbhd{display:flex;align-items:center;gap:.6rem;padding:.6rem .8rem;flex:0 0 auto;background:linear-gradient(135deg,#0b1f6b,#1f65fb 60%,#16d8e6);}'+
+   '#fb .fbhd b{flex:1;font-size:1.05rem;letter-spacing:.2px}#fb .fbhd button{border:0;border-radius:999px;background:rgba(255,255,255,.2);color:#fff;padding:.5rem .8rem;font-weight:700;backdrop-filter:blur(6px)}'+
+   '#fb .fbq{position:relative;margin:.2rem 0 .5rem}#fb .fbq input{width:100%;padding:.85rem 1rem .85rem 2.6rem;border-radius:16px;background:#12151c;color:#eceff4;border:1px solid #2b3340;font-size:1rem;outline:none}#fb .fbq input:focus{border-color:#16d8e6;box-shadow:0 0 0 3px rgba(22,216,230,.18)}#fb .fbq:before{content:"🔍";position:absolute;left:.85rem;top:50%;transform:translateY(-50%);font-size:1rem}'+
+   '#fb .fbch{display:flex;gap:.4rem;overflow-x:auto;padding:.15rem 0 .5rem;-webkit-overflow-scrolling:touch}#fb .fbch button{flex:none;border:1px solid #2b3340;background:#171b22;color:#dfe4ec;border-radius:999px;padding:.45rem .8rem;font-weight:700;font-size:.82rem}#fb .fbch button.on{background:#16d8e6;color:#001417;border-color:#16d8e6}'+
+   '#fb .fbh{margin:.8rem 0 .25rem;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:#16d8e6;font-weight:800}'+
+   '#fb .fbr{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:.4rem;width:100%;text-align:left;background:linear-gradient(180deg,#171b22,#12151c);border:1px solid #262c37;border-radius:18px;padding:.7rem .7rem;margin:.35rem 0;color:#eceff4}#fb .fbr:active{transform:scale(.99);border-color:#16d8e6}'+
+   '#fb .fbtm{display:flex;align-items:center;gap:.45rem;font-weight:700;font-size:.86rem;min-width:0}#fb .fbtm>span:not(.fbbd){overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}#fb .fbtm.r{justify-content:flex-end;text-align:right}'+
+   '#fb .fbbd{position:relative;flex:none;width:38px;height:38px;border-radius:50%;background:#fff;display:grid;place-items:center;overflow:hidden}#fb .fbbd img{position:absolute;inset:4px;width:30px;height:30px;object-fit:contain}#fb .fbbd i{font-style:normal;font-weight:900;font-size:.7rem;color:#1f65fb}'+
+   '#fb .fbmid{text-align:center;min-width:76px}#fb .fbmid b{display:block;font-size:1.15rem;font-weight:900}#fb .fbmid em{display:inline-flex;align-items:center;gap:.25rem;font-style:normal;font-size:.68rem;color:#9aa1ad;font-weight:700}#fb .fbmid em.lv{color:#fb7185}#fb .fbmid u{width:7px;height:7px;border-radius:50%;background:#fb3b64;animation:fbp 1s infinite}@keyframes fbp{50%{opacity:.25}}'+
+   '#fb .fbm{padding:1.2rem .6rem;color:#9aa1ad;font-size:.88rem;text-align:center;line-height:1.5}#fb .fbsp{width:26px;height:26px;border-radius:50%;border:3px solid #2b3340;border-top-color:#16d8e6;margin:0 auto .5rem;animation:fbs .8s linear infinite}@keyframes fbs{to{transform:rotate(360deg)}}'+
+   '#fb .fbb{border:0;border-radius:14px;padding:.8rem 1rem;background:#1b212b;color:#eceff4;font-weight:800}#fb .fbb.p{background:linear-gradient(135deg,#16d8e6,#1f65fb);color:#001417}#fb .fbg{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin:.4rem 0}#fb label{display:block;font-size:.72rem;color:#9aa1ad;font-weight:600}#fb label input,#fb label select,#fb label textarea{width:100%;margin-top:.15rem;padding:.55rem .65rem;border-radius:12px;background:#0b0d11;color:#eceff4;border:1px solid #303642;font-size:.95rem}'+
+   '#fb details{margin-top:.7rem;background:#12151c;border:1px solid #262c37;border-radius:16px;padding:.1rem .8rem .6rem}#fb summary{padding:.7rem 0;font-weight:800;cursor:pointer}'+
+   '#fb .fbbar{position:sticky;bottom:0;display:flex;gap:.5rem;padding:.6rem .8rem calc(.6rem + env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(14,16,20,0),#0e1014 30%);flex:0 0 auto}#fb .fbbar .fbb{flex:1}';
   function openFootball(){
     var el=$('fb');if(!el){el=document.createElement('div');el.id='fb';
       el.style.cssText='position:absolute;inset:0;z-index:60;background:#0e1014;display:flex;flex-direction:column;overflow:hidden';
-      el.innerHTML='<style>#fb .fbm{padding:1rem;color:#9aa1ad;font-size:.9rem;text-align:center}#fb .fbr{display:flex;flex-direction:column;gap:.15rem;width:100%;text-align:left;background:#171b22;border:1px solid #262c37;border-radius:14px;padding:.6rem .8rem;margin:.35rem 0}#fb .fbl{font-size:.7rem;color:#16d8e6;font-weight:700}#fb .fbt{font-weight:700;font-size:.95rem}#fb .fbt b{margin:0 .5rem;color:#fff;background:#262c37;border-radius:8px;padding:.05rem .45rem}#fb .fbs{font-size:.75rem;color:#9aa1ad}#fb .fbs.lv{color:#fb7185;font-weight:800}#fb .fbg{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin:.4rem 0}#fb label{display:block;font-size:.75rem;color:#9aa1ad}#fb .fbb{border:0;border-radius:12px;padding:.65rem .9rem;background:#262c37;font-weight:700}#fb .fbb.p{background:#16d8e6;color:#001417}</style>'+
-        '<div style="display:flex;align-items:center;gap:.5rem;padding:.55rem .7rem;flex:0 0 auto"><button class="ib" id="fb-x" aria-label="Close" style="width:42px;height:42px;border-radius:50%;border:0;background:#1a1e26;font-size:1.2rem">✕</button><div style="font-weight:800;flex:1">⚽ Football results</div><button class="pill" id="fb-rf">↻ Refresh</button></div>'+
-        '<div id="fb-lv" style="flex:1;overflow:auto;padding:0 .8rem 1rem;-webkit-overflow-scrolling:touch"><input id="fb-q" placeholder="Search a team or league… (Yanga, Zamalek, Arsenal, EPL)" autocomplete="off" style="width:100%;padding:.75rem .9rem;border-radius:14px;background:#0b0d11;color:#eceff4;border:1px solid #303642;font-size:1rem"><div style="display:flex;gap:.4rem;flex-wrap:wrap;margin:.5rem 0"><button class="pill" data-q="live">🔴 Live now</button><button class="pill" data-q="premier league">EPL</button><button class="pill" data-q="tanzania">NBC Tanzania</button><button class="pill" data-q="champions league">UCL</button><button class="pill" data-q="caf">CAF</button><button class="pill" data-q="la liga">La Liga</button><button class="pill" data-q="serie a">Serie A</button></div><div id="fb-list"></div><button class="fbb" id="fb-man" style="width:100%;margin-top:.6rem">✍ Add a match by hand (Tanzania league, anything)</button><div class="fbm">Scores come live from the internet. Free sources can be a few minutes late — you can always correct the score yourself.</div></div>'+
-        '<div id="fb-cd" style="flex:1;overflow:auto;padding:0 .8rem 1.2rem;display:none;-webkit-overflow-scrolling:touch"><button class="fbb" id="fb-back" style="margin-bottom:.5rem">← Back to matches</button><canvas id="fb-cv" style="width:100%;max-height:62vh;object-fit:contain;border-radius:14px;background:#000;display:block;margin:0 auto"></canvas>'+
-        '<div style="display:flex;gap:.4rem;margin:.6rem 0;flex-wrap:wrap" id="fb-th"></div><div style="display:flex;gap:.4rem;margin:.3rem 0"><button class="pill" id="fb-s45" style="flex:1">Post 4:5</button><button class="pill" id="fb-s916" style="flex:1">Story 9:16</button></div>'+
-        '<div style="display:flex;gap:.5rem;margin:.5rem 0"><button class="fbb p" id="fb-dl" style="flex:1">⬇ Save picture</button><button class="fbb" id="fb-up" style="flex:1">↻ Update score</button></div><button class="fbb" id="fb-open" style="width:100%">Open in Video Studio (add banner, logo, music…)</button><div id="fb-form" style="margin-top:.7rem"></div></div>';
+      el.innerHTML='<style>'+FBCSS+'</style><div class="fbhd"><button id="fb-x" aria-label="Close">✕</button><b>⚽ Football results</b><button id="fb-rf">↻ Refresh</button></div>'+
+        '<div id="fb-lv" style="flex:1;overflow:auto;padding:.7rem .8rem 1rem;-webkit-overflow-scrolling:touch"><div class="fbq"><input id="fb-q" placeholder="Search team or league: Yanga, Zamalek, Arsenal…" autocomplete="off"></div>'+
+        '<div class="fbch"><button data-q="live">🔴 Live now</button><button data-q="premier league">🏴 EPL</button><button data-q="tanzania">🇹🇿 NBC / UPL</button><button data-q="champions league">⭐ UCL</button><button data-q="caf">🌍 CAF</button><button data-q="la liga">🇪🇸 La Liga</button><button data-q="serie a">🇮🇹 Serie A</button><button data-q="bundesliga">🇩🇪 Bundesliga</button></div>'+
+        '<div id="fb-list"></div><button class="fbb" id="fb-man" style="width:100%;margin-top:.8rem">✍ Add a match by hand (Tanzania league, anything)</button><div class="fbm">Scores come live from the internet. Free sources can be a few minutes late — you can always correct the score yourself.</div></div>'+
+        '<div id="fb-cd" style="flex:1;overflow:auto;padding:.7rem .8rem 1rem;display:none;-webkit-overflow-scrolling:touch"><button class="fbb" id="fb-back" style="margin-bottom:.6rem;padding:.55rem .9rem">← Matches</button><canvas id="fb-cv" style="width:100%;max-height:64vh;object-fit:contain;border-radius:16px;background:#000;display:block;margin:0 auto;box-shadow:0 14px 40px rgba(0,0,0,.5)"></canvas>'+
+        '<div style="display:flex;gap:.5rem;margin:.7rem 0;align-items:center"><div id="fb-th" style="display:flex;gap:.4rem;flex:1"></div><button class="fbb" id="fb-s45" style="padding:.5rem .8rem">4:5</button><button class="fbb" id="fb-s916" style="padding:.5rem .8rem">9:16</button></div>'+
+        '<details id="fb-det"><summary>✏️ Edit score, names, scorers…</summary><div id="fb-form"></div></details></div>'+
+        '<div class="fbbar" id="fb-bar" style="display:none"><button class="fbb p" id="fb-dl">⬇ Save</button><button class="fbb" id="fb-up">↻ Score</button><button class="fbb" id="fb-open">🎬 Studio</button></div>';
       ov.appendChild(el);
       $('fb-x').onclick=function(){el.style.display='none';clearInterval(FB.tm);};
-      $('fb-rf').onclick=function(){fbLoad(true);};
-      $('fb-q').oninput=function(){FB.liveOnly=false;fbShow();};
-      [].forEach.call(el.querySelectorAll('[data-q]'),function(b){b.onclick=function(){var q=b.getAttribute('data-q');if(q==='live'){$('fb-q').value='';FB.liveOnly=true;}else{$('fb-q').value=q;FB.liveOnly=false;}fbShow();};});
+      $('fb-rf').onclick=function(){if(FB.view==='card')fbUpdate();else fbLoad(true);};
+      $('fb-q').oninput=function(){FB.liveOnly=false;[].forEach.call(el.querySelectorAll('.fbch button'),function(b){b.classList.remove('on');});fbShow();};
+      [].forEach.call(el.querySelectorAll('[data-q]'),function(b){b.onclick=function(){var q=b.getAttribute('data-q');[].forEach.call(el.querySelectorAll('.fbch button'),function(x){x.classList.toggle('on',x===b);});if(q==='live'){$('fb-q').value='';FB.liveOnly=true;}else{$('fb-q').value=q;FB.liveOnly=false;}fbShow();};});
       $('fb-man').onclick=fbManual;
       $('fb-back').onclick=function(){FB.view='list';clearInterval(FB.tm);fbRender();};
-      var th=$('fb-th');FBT.forEach(function(p,i){var b=document.createElement('button');b.type='button';b.style.cssText='width:44px;height:44px;border-radius:50%;border:3px solid transparent;background:linear-gradient(135deg,'+p[0]+','+p[1]+')';b.onclick=function(){FB.theme=i;[].forEach.call(th.children,function(x,j){x.style.borderColor=j===i?'#fff':'transparent';});fbDrawCard();};th.appendChild(b);});th.children[0].style.borderColor='#fff';
+      var th=$('fb-th');FBT.forEach(function(p,i){var b=document.createElement('button');b.type='button';b.setAttribute('aria-label',p.n);b.style.cssText='width:40px;height:40px;border-radius:50%;border:3px solid transparent;background:linear-gradient(135deg,'+p.a+','+p.b+')';b.onclick=function(){FB.theme=i;[].forEach.call(th.children,function(x,j){x.style.borderColor=j===i?'#fff':'transparent';});fbDrawCard();};th.appendChild(b);});th.children[0].style.borderColor='#fff';
       $('fb-s45').onclick=function(){FB.size='45';fbDrawCard();};$('fb-s916').onclick=function(){FB.size='916';fbDrawCard();};
-      $('fb-up').onclick=fbUpdate;
+      $('fb-up').onclick=function(){fbUpdate();};
       $('fb-dl').onclick=async function(){var b=await fbBlob();if(!b){toast('Could not save the picture.','error');return;}var u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=fbName()+'.png';document.body.appendChild(a);a.click();setTimeout(function(){a.remove();URL.revokeObjectURL(u);},1500);toast('Picture saved to your phone.','success');};
       $('fb-open').onclick=async function(){var b=await fbBlob();if(!b){toast('Could not open the picture.','error');return;}el.style.display='none';clearInterval(FB.tm);loadBase(new File([b],fbName()+'.png',{type:'image/png'}));};
     }
