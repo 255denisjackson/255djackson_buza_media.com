@@ -100,7 +100,7 @@
     BRIMG[key]=c;return c;
   }
   function brandLogo(white){var nm=BR().toUpperCase();if(!nm)return null;var c=document.createElement('canvas');c.width=900;c.height=300;var g=c.getContext('2d');g.textAlign='center';g.textBaseline='middle';fitText(g,nm,860,150);g.fillStyle=white?'#ffffff':'#1f65fb';g.fillText(nm,450,150);c.naturalWidth=900;c.naturalHeight=300;return c;}
-  var SP={on:false,dir:'h',vfirst:true,pos:50,img:null,v:null,zoom:1,px:0,py:0,lay:2,big:'l',vbig:true,edit:0},SP3={img:null,v:null,zoom:1,px:0,py:0},spsheet=false;
+  var SP={on:false,dir:'h',vfirst:true,pos:50,img:null,v:null,zoom:1,px:0,py:0,lay:2,big:'l',vbig:true,edit:0,turns:false,fitBak:null},SP3={img:null,v:null,zoom:1,px:0,py:0},spsheet=false;
   function spCur(){return SP.edit===1&&SP.lay===3?SP3:SP;}
   function spBase(W,H){if(st.fmt==='banner'){var kx=W/FR.W,ky=H/FR.H,a=FR.area;return {x:a.x*kx,y:a.y*ky,w:a.w*kx,h:a.h*ky};}return {x:0,y:0,w:W,h:H};}
   function spRects(R){var p=SP.pos/100,a,b,ln;
@@ -421,7 +421,7 @@
 
   /* pictures-in-picture: keep each little video at the right moment */
   function pipWant(l,t){var pd=l.el.duration||1;return (((t-l.t0)%pd)+pd)%pd;}
-  function pipList(){if(ytPlain)return [];var a=L.filter(function(l){return l.type==='pip'&&l.el;});if(SP.on&&SP.v&&SP.v.el)a.push(SP.v);if(SP.on&&SP.lay===3&&SP3.v&&SP3.v.el)a.push(SP3.v);return a;}
+  function pipList(){if(ytPlain)return [];var a=L.filter(function(l){return l.type==='pip'&&l.el;});if(SP.on&&SP.v&&SP.v.el&&!SP.turns)a.push(SP.v);if(SP.on&&SP.lay===3&&SP3.v&&SP3.v.el)a.push(SP3.v);return a;}
   function syncPips(t,play){
     pipList().forEach(function(l){if(l.type!=='pip'||!l.el)return;var v=l.el;
       if(!visible(l,t)){if(play&&!v.paused)try{v.pause();}catch(e){}return;}
@@ -577,6 +577,7 @@
         '</select></div><div class="sl"><span>Move divider</span><input type="range" id="sp-p" min="15" max="85" value="'+SP.pos+'"></div>'+
         (SP.lay===3?'<div style="display:flex;gap:.5rem;margin:.3rem 0"><button class="pill" id="sp-t2" style="flex:1;'+(SP.edit===0?'outline:2px solid #16d8e6':'')+'">'+(has(SP)?'Picture 2 ✓':'Picture 2')+'</button><button class="pill" id="sp-t3" style="flex:1;'+(SP.edit===1?'outline:2px solid #16d8e6':'')+'">'+(has(SP3)?'Picture 3 ✓':'Picture 3')+'</button></div>':'')+
         '<div class="sl"><span>Crop: zoom</span><input type="range" id="sp-z" min="100" max="300" value="'+Math.round((cur.zoom||1)*100)+'"></div><div class="sl"><span>Crop: left / right</span><input type="range" id="sp-x" min="-100" max="100" value="'+Math.round((cur.px||0)*100)+'"></div><div class="sl"><span>Crop: up / down</span><input type="range" id="sp-y" min="-100" max="100" value="'+Math.round((cur.py||0)*100)+'"></div>'+
+        (SP.lay===2&&SP.v&&B.el&&!B.img?'<label style="display:flex;gap:.5rem;align-items:center;margin:.5rem 0;font-size:.85rem;color:#eceff4"><input type="checkbox" id="sp-turns" '+(SP.turns?'checked':'')+'> Take turns: play the first video, it stops, then the second plays (joined when you export)</label>':'')+
         '<div style="display:flex;gap:.5rem;margin-top:.4rem"><button class="pill" id="sp-pic" style="flex:1">'+(has(cur)?'Change '+(SP.lay===3?(SP.edit===1?'picture 3':'picture 2'):'picture / video'):'Choose '+(SP.lay===3?(SP.edit===1?'picture 3':'picture 2'):'picture / video'))+'</button><button class="pill" id="sp-off" style="flex:1">Turn off</button></div><input type="file" id="sp-f" accept="image/*,video/*" style="display:none">';
       sh.style.display='';
       $('sp-l').addEventListener('change',function(e){var v=e.target.value;
@@ -586,6 +587,10 @@
       if(SP.lay===3){$('sp-t2').onclick=function(){SP.edit=0;sheet();};$('sp-t3').onclick=function(){SP.edit=1;sheet();};}
       $('sp-p').addEventListener('input',function(e){SP.pos=+e.target.value;draw();});
       $('sp-z').addEventListener('input',function(e){spCur().zoom=+e.target.value/100;draw();});$('sp-x').addEventListener('input',function(e){spCur().px=+e.target.value/100;draw();});$('sp-y').addEventListener('input',function(e){spCur().py=+e.target.value/100;draw();});
+      if($('sp-turns'))$('sp-turns').onchange=function(){SP.turns=this.checked;
+        if(SP.turns){SP.fitBak=st.fit;st.fit='fill';try{SP.v.el.pause();SP.v.el.currentTime=0.05;}catch(x){}toast('Take turns is ON. The preview plays the first video; Export plays the first, then the second.','success');}
+        else{if(SP.fitBak)st.fit=SP.fitBak;SP.fitBak=null;}
+        toolbar();draw();};
       $('sp-pic').onclick=function(){$('sp-f').click();};
       $('sp-f').addEventListener('change',function(e){var f=e.target.files&&e.target.files[0];if(!f)return;var m=spCur();
         if(/^video\//.test(f.type)){var vv=document.createElement('video');vv.muted=true;vv.loop=true;vv.playsInline=true;vv.preload='auto';vv.setAttribute('playsinline','');vv.onloadeddata=function(){if(m.v&&m.v.el){try{m.v.el.pause();URL.revokeObjectURL(m.v.url);}catch(x){}}m.v={type:'pip',el:vv,url:vv.src,t0:0,t1:1e9};m.img=null;m.zoom=1;m.px=0;m.py=0;SP.on=true;try{vv.currentTime=0.05;}catch(x){}sheet();toolbar();draw();vv.onseeked=function(){draw();};};vv.onerror=function(){toast('Could not open that video.','error');};vv.src=URL.createObjectURL(f);return;}
@@ -658,7 +663,7 @@
     $('vs-play').onclick=function(){setPlaying(!playing);};
     $('vs-zi').onclick=function(){st.pps=clamp(st.pps*1.5,.5,300);renderTL();setScroll();};
     $('vs-zo').onclick=function(){st.pps=clamp(st.pps/1.5,.5,300);renderTL();setScroll();};
-    $('vs-exp').onclick=function(){make(0);};
+    $('vs-exp').onclick=function(){if(SP.on&&SP.turns&&SP.lay===2&&SP.v&&SP.v.el&&B.el&&!B.img)makeTurns();else make(0);};
     $('vs-q').onclick=showQueue;
     function spdLab(){var b=$('vs-spd');if(b)b.textContent=fastMode()?'⚡ Fast':'★ Best';}
     spdLab();$('vs-spd').onclick=function(){var nf=!fastMode();try{localStorage.setItem('vs_q',nf?'fast':'best');}catch(e){}spdLab();toolbar();toast(nf?'Fast: smaller video (720 wide), saves quicker on weak phones.':'Best: full size video, takes longer to save.','success');};
@@ -754,6 +759,50 @@
     v.onloadedmetadata=function(){if(!isFinite(v.duration)||v.duration<0.5){rej(new Error('short'));return;}
       v.onseeked=null;res({zoom:1,px:0,py:0,file:file,url:url,el:v,w:v.videoWidth,h:v.videoHeight,dur:v.duration,start:0,end:v.duration});};
     v.onerror=function(){rej(new Error('open'));};v.src=url;});}
+  // Two videos side by side that take turns: the first plays while the second waits, then the first stops and the second plays.
+  async function makeTurns(){
+    if(busy||!SP.v||!SP.v.el)return;
+    var A=B,Acuts=CUTS,s2=SP.v,o={z:SP.zoom,x:SP.px,y:SP.py,f:SP.vfirst},tr=[],tl=L.map(function(l){return l.t1;}),poster='',ac='aac',fail=null;
+    try{setPlaying(false);}catch(e){}
+    if(!s2.el.duration||!isFinite(s2.el.duration)){toast('The second video is not ready yet.','error');return;}
+    var Bm={zoom:o.z||1,px:o.x||0,py:o.y||0,file:null,url:s2.url||s2.el.src,el:s2.el,w:s2.el.videoWidth,h:s2.el.videoHeight,dur:s2.el.duration,start:0,end:s2.el.duration};
+    L.forEach(function(l){if(l.t1!==undefined&&l.t1>=A.dur-0.05)l.t1=1e9;});
+    try{
+      for(var n=0;n<2;n++){
+        var ok=false;
+        for(var k=0;k<2&&!ok;k++){
+          if(n===0){B=A;CUTS=Acuts;SP.v=s2;SP.zoom=o.z;SP.px=o.x;SP.py=o.y;SP.vfirst=o.f;try{s2.el.pause();}catch(e){}await seekTo(s2.el,0.05);}
+          else{B=Bm;CUTS=[];SP.v={type:'pip',el:A.el,url:A.url,t0:1e9,t1:1e9};SP.zoom=A.zoom||1;SP.px=A.px||0;SP.py=A.py||0;SP.vfirst=!o.f;try{A.el.pause();}catch(e){}await seekTo(A.el,Math.max(0,A.end-0.06));}
+          batchMode={title:n?'Part 2 of 2 · second video':'Part 1 of 2 · first video',blob:null,raw:true,err:false};cancel=false;
+          try{await make(k);}catch(e){}
+          B=A;CUTS=Acuts;
+          if(batchMode&&batchMode.tracks){tr[n]=batchMode.tracks;ok=true;if(n===0){poster=batchMode.poster||'';ac=batchMode.acodec||'aac';}}
+          if(cancel)break;
+        }
+        if(!ok){fail=cancel?'stopped':'make';break;}
+      }
+      if(!fail){
+        if(tr[0].v.w!==tr[1].v.w||tr[0].v.h!==tr[1].v.h){
+          // the two parts must be the same size: redo the larger one in the light setting
+          var big=tr[0].v.w*tr[0].v.h>tr[1].v.w*tr[1].v.h?0:1;
+          B=big?Bm:A;CUTS=big?[]:Acuts;
+          if(big){SP.v={type:'pip',el:A.el,url:A.url,t0:1e9,t1:1e9};SP.zoom=A.zoom||1;SP.px=A.px||0;SP.py=A.py||0;SP.vfirst=!o.f;await seekTo(A.el,Math.max(0,A.end-0.06));}
+          else{SP.v=s2;SP.zoom=o.z;SP.px=o.x;SP.py=o.y;SP.vfirst=o.f;await seekTo(s2.el,0.05);}
+          batchMode={title:'Matching sizes',blob:null,raw:true,err:false};cancel=false;
+          try{await make(1);}catch(e){}
+          if(batchMode&&batchMode.tracks)tr[big]=batchMode.tracks;
+        }
+        var v1=tr[0].v,v2=tr[1].v;if(v1.w!==v2.w||v1.h!==v2.h)throw new Error('size '+v1.w+'x'+v1.h+' '+v2.w+'x'+v2.h);
+        var vt={kind:'v',samples:v1.samples.concat(v2.samples),w:v1.w,h:v1.h,desc:v1.desc,ts:v1.ts,dur:(v1.samples.length+v2.samples.length)/(v1.ts/1000)};
+        var at=null,a1=tr[0].a,a2=tr[1].a;
+        if(a1&&a2&&a1.codec===a2.codec){var tot=0,all=a1.samples.concat(a2.samples);all.forEach(function(x){tot+=x.d;});at={kind:'a',samples:all,codec:a1.codec,desc:a1.desc,ch:a1.ch,sr:a1.sr,ts:a1.ts,pre:a1.pre,dur:tot/a1.sr};}
+        else if(a1||a2)toast('One video has no readable sound, so the result has no sound.','error');
+        var blob=mux(vt,at);batchMode=null;ytPlain=false;
+        showResult(blob,poster,ac);var yb=$('vs-ytbox');if(yb)yb.remove();
+      }else toast(fail==='stopped'?'Stopped.':'Could not make the two-video export on this device. Try shorter clips.','error');
+    }catch(e){try{console.error('turns',e&&e.message,e&&e.stack);}catch(x){}toast('Could not make the two-video export. Try shorter clips.','error');}
+    finally{B=A;CUTS=Acuts;SP.v=s2;SP.zoom=o.z;SP.px=o.x;SP.py=o.y;SP.vfirst=o.f;L.forEach(function(l,i){if(tl[i]!==undefined)l.t1=tl[i];});batchMode=null;cancel=false;try{showProg(false);}catch(e){}try{await seekTo(A.el,A.start);}catch(e){}renderTL();toolbar();try{draw();}catch(e){}}
+  }
   async function joinVideo(file){
     if(busy||!B.el||B.img)return;
     if(!/^video\//.test(file.type)&&!/\.(mp4|mov|webm|m4v)$/i.test(file.name)){toast('Choose a video file.','error');return;}
@@ -777,7 +826,7 @@
         if(!done)throw new Error(cancel?'stopped':'make');
       }
       var v1=tr[0].v,v2=tr[1].v;
-      if(v1.w!==v2.w||v1.h!==v2.h)throw new Error('size');
+      if(v1.w!==v2.w||v1.h!==v2.h)throw new Error('size '+v1.w+'x'+v1.h+' '+v2.w+'x'+v2.h);
       var vt={kind:'v',samples:v1.samples.concat(v2.samples),w:v1.w,h:v1.h,desc:v1.desc,ts:v1.ts,dur:(v1.samples.length+v2.samples.length)/(v1.ts/1000)};
       var at=null,a1=tr[0].a,a2=tr[1].a;
       if(a1&&a2&&a1.codec===a2.codec){var tot=0,all=a1.samples.concat(a2.samples);all.forEach(function(x){tot+=x.d;});at={kind:'a',samples:all,codec:a1.codec,desc:a1.desc,ch:a1.ch,sr:a1.sr,ts:a1.ts,pre:a1.pre,dur:tot/a1.sr};}
@@ -1282,7 +1331,7 @@
       var atrack=hasSound?{kind:'a',samples:asamples,codec:acodec,desc:adesc,ch:ch,sr:sr,ts:sr,pre:pre,dur:0}:null;
       if(atrack){var tot=0;asamples.forEach(function(s){tot+=s.d;});atrack.dur=tot/sr;
         if(acodec==='opus'&&adesc&&adesc.length>=12&&adesc[0]===0x4F)atrack.pre=adesc[10]+adesc[11]*256;}
-      if(batchMode&&batchMode.raw){showProg(false);batchMode.tracks={v:vtrack,a:atrack};return;}
+      if(batchMode&&batchMode.raw){showProg(false);batchMode.tracks={v:vtrack,a:atrack};batchMode.poster=poster;batchMode.acodec=acodec;return;}
       var blob=mux(vtrack,atrack);showProg(false);
       if(blob.size>100*1024*1024){toast('The video came out too big. Make it shorter and try again.','error');return;}
       if(batchMode){batchMode.blob=blob;return;}
