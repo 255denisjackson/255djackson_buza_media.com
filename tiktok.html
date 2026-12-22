@@ -49,6 +49,8 @@
   video{width:100%;max-height:340px;border-radius:12px;background:#000;margin-top:.6rem}
   .hint{font-size:.82rem;color:var(--soft)}
   .hide{display:none!important}
+  .prog{height:8px;background:#e5e7eb;border-radius:6px;margin-top:.8rem;overflow:hidden}.prog i{display:block;height:100%;width:0;background:var(--blue);transition:width .3s}
+  .h{border:1px solid var(--border);border-radius:10px;padding:.55rem .7rem;margin-bottom:.45rem;font-size:.88rem}.h small{color:var(--soft)}
 </style>
 </head>
 <body>
@@ -82,11 +84,15 @@
         <li><code>user.info.basic</code> — shows which TikTok account is connected (name and profile picture).</li>
         <li><code>video.publish</code> — publishes a video you approve to that account.</li>
       </ul>
+      <p class="hint" style="margin:.8rem 0 .2rem">Choose which permissions to ask TikTok for. Only tick what your TikTok app has been approved for, otherwise TikTok will refuse the connection.</p>
+      <div class="tg"><input type="checkbox" id="sc-up"><label for="sc-up" style="margin:0;font-weight:500"><code>video.upload</code> &mdash; send videos to the TikTok inbox as drafts</label></div>
+      <div class="tg"><input type="checkbox" id="sc-pub" checked><label for="sc-pub" style="margin:0;font-weight:500"><code>video.publish</code> &mdash; direct post</label></div>
       <div class="row" style="margin-top:1rem"><button id="b-connect">Connect with TikTok</button><span class="hint" id="cfg-hint"></span></div>
     </div>
     <div id="connected" class="hide">
       <div class="acct"><img id="av" alt="TikTok profile picture"><div><b id="nick"></b><br><span class="pill ok">Connected</span></div></div>
-      <button class="sec" id="b-disc">Disconnect TikTok</button>
+      <div class="hint" id="perm-line" style="margin:.4rem 0"></div>
+      <button class="sec" id="b-disc">Disconnect TikTok</button> <button class="sec" id="b-recon">Reconnect</button>
       <span class="hint">Disconnecting revokes and deletes the stored TikTok tokens.</span>
     </div>
     <div id="connect-msg"></div>
@@ -95,8 +101,11 @@
   <!-- Step 2: post (Content Posting API) -->
   <section class="card hide" id="c-post">
     <h2><span class="n">3</span> Post a video</h2>
-    <p class="hint" style="margin:0 0 .4rem">Posting as <b id="creator"></b>. Only MP4 videos, up to 50 MB.</p>
+    <p class="hint" style="margin:0 0 .4rem">Posting as <b id="creator"></b>. Only MP4 videos, up to 50 MB, at least 360 px wide.</p>
 
+    <label for="mode">How to send it</label>
+    <select id="mode"></select>
+    <div class="msg warn hide" id="mode-note"></div>
     <label for="file">Video file</label>
     <input id="file" type="file" accept="video/mp4">
     <video id="prev" class="hide" controls playsinline></video>
@@ -105,6 +114,7 @@
     <label for="title">Caption</label>
     <textarea id="title" maxlength="2200" placeholder="Write the caption for TikTok"></textarea>
 
+    <div id="direct-opts">
     <label for="privacy">Who can view this video</label>
     <select id="privacy"><option value="" selected disabled>Select who can view this video</option></select>
 
@@ -121,9 +131,17 @@
       <div class="msg warn hide" id="disc-warn"></div>
     </div>
 
+    </div>
     <p class="hint" id="decl" style="margin:1rem 0 .6rem"></p>
-    <div class="row"><button id="b-post" disabled>Post to TikTok</button></div>
+    <div class="row"><button id="b-post" disabled>Send to TikTok</button></div>
+    <div class="prog hide" id="prog"><i id="prog-bar"></i></div>
     <div id="post-msg"></div>
+  </section>
+
+  <section class="card hide" id="c-hist">
+    <h2><span class="n">4</span> Sent videos</h2>
+    <div id="hist"></div>
+    <button class="sec" id="b-hist" style="margin-top:.5rem;padding:.4rem .8rem">Refresh</button>
   </section>
 </main>
 
@@ -139,7 +157,7 @@
 var SB_URL='https://gxfwjicztemfpxfjbdqq.supabase.co',SB_KEY='sb_publishable_zz-T8b1gItOWTM2R43t-jQ_--qts2s8';
 var sb=window.supabase.createClient(SB_URL,SB_KEY);
 var $=function(i){return document.getElementById(i);};
-var MAX=50*1024*1024, creatorInfo=null, pickedFile=null, videoSec=0, busy=false;
+var granted=[],MAX=50*1024*1024, creatorInfo=null, pickedFile=null, videoSec=0, busy=false;
 var LABEL={PUBLIC_TO_EVERYONE:'Everyone',MUTUAL_FOLLOW_FRIENDS:'Friends',FOLLOWER_OF_CREATOR:'Followers',SELF_ONLY:'Only me'};
 var STATUS={PROCESSING_UPLOAD:'TikTok is receiving the video…',PROCESSING_DOWNLOAD:'TikTok is processing the video…',SEND_TO_USER_INBOX:'The video was sent to the creator’s TikTok inbox.',PUBLISH_COMPLETE:'Posted. The video is now on TikTok.'};
 
@@ -190,17 +208,24 @@ async function loadStatus(){
     show('not-connected',!s.connected);show('connected',s.connected);
     $('cfg-hint').textContent=s.configured?'':'The TikTok app keys have not been saved on the server yet.';
     $('b-connect').disabled=!s.configured;
+    granted=s.granted||[];
     if(s.connected){
+      var exp=s.token_expires_at?new Date(s.token_expires_at):null;
+      $('perm-line').textContent='Permissions: '+granted.filter(function(g){return g!=='user.info.basic';}).join(', ')+(exp?' · access renews automatically (current token valid until '+exp.toLocaleString()+')':'');
+      buildModes();
       $('nick').textContent=s.account.display_name||'TikTok account';
       if(s.account.avatar_url)$('av').src=s.account.avatar_url;
-      await loadCreator();
+      await loadCreator();loadHist();
     }else show('c-post',false);
   }catch(e){note('connect-msg',e.message,'bad');}
 }
-$('b-connect').onclick=async function(){
-  try{var st=rand();sessionStorage.setItem('tt_state',st);var r=await api('auth_url',{state:st});location.href=r.url;}
-  catch(e){note('connect-msg',e.message,'bad');}
-};
+function connect(){
+  var sc=[];if($('sc-up').checked)sc.push('video.upload');if($('sc-pub').checked)sc.push('video.publish');
+  if(!sc.length){note('connect-msg','Tick at least one permission.','bad');return;}
+  return api('auth_url',{state:(function(){var st=rand();sessionStorage.setItem('tt_state',st);return st;})(),scopes:sc}).then(function(r){location.href=r.url;}).catch(function(e){note('connect-msg',e.message,'bad');});
+}
+$('b-connect').onclick=connect;
+$('b-recon').onclick=function(){show('not-connected',true);show('connected',false);};
 $('b-disc').onclick=async function(){
   if(!confirm('Disconnect the TikTok account and delete the stored tokens?'))return;
   try{await api('disconnect');note('connect-msg','Disconnected. The stored TikTok tokens were deleted.','ok');await loadStatus();}
@@ -218,8 +243,11 @@ async function loadCreator(){
       var off=creatorInfo[p[1]]===true;$('o-'+p[0]).checked=false;$('o-'+p[0]).disabled=off;
       $('s-'+p[0]).textContent=off?'Turned off in the creator’s TikTok settings.':'';
     });
-    show('c-post',true);updateUi();
-  }catch(e){show('c-post',false);note('connect-msg',e.message,'bad');}
+    show('c-post',true);modeUi();
+  }catch(e){
+    if(granted.indexOf('video.upload')>=0){creatorInfo=null;$('creator').textContent=$('nick').textContent;show('c-post',true);modeUi();}
+    else{show('c-post',false);note('connect-msg',e.message,'bad');}
+  }
 }
 $('file').onchange=function(){
   var f=this.files[0];pickedFile=null;videoSec=0;$('file-info').textContent='';show('prev',false);
@@ -228,9 +256,11 @@ $('file').onchange=function(){
   if(f.size>MAX){$('file-info').textContent='The video is larger than 50 MB.';updateUi();return;}
   var url=URL.createObjectURL(f),v=$('prev');v.src=url;show('prev',true);
   v.onloadedmetadata=function(){
-    videoSec=v.duration;var max=creatorInfo&&creatorInfo.max_video_post_duration_sec;
+    videoSec=v.duration;if(v.videoWidth&&Math.min(v.videoWidth,v.videoHeight)<360){$('file-info').textContent='The video is too small ('+v.videoWidth+'x'+v.videoHeight+'). TikTok needs at least 360 px on the short side.';pickedFile=null;updateUi();return;}
+    if(videoSec<1){$('file-info').textContent='The video is too short.';pickedFile=null;updateUi();return;}
+    var max=creatorInfo&&creatorInfo.max_video_post_duration_sec;
     if(max&&videoSec>max){$('file-info').textContent='This video is '+Math.round(videoSec)+' s long. This account allows up to '+max+' s.';pickedFile=null;}
-    else{pickedFile=f;$('file-info').textContent=f.name+' · '+(f.size/1048576).toFixed(1)+' MB · '+Math.round(videoSec)+' s';}
+    else{pickedFile=f;$('file-info').textContent=f.name+' · '+(f.size/1048576).toFixed(1)+' MB · '+Math.round(videoSec)+' s · '+v.videoWidth+'x'+v.videoHeight;}
     updateUi();
   };
 };
@@ -244,31 +274,94 @@ function updateUi(){
   $('decl').innerHTML=(disc&&brand)
     ?'By posting, you agree to TikTok’s <a target="_blank" rel="noopener" href="https://www.tiktok.com/legal/page/global/bc-policy/en">Branded Content Policy</a> and <a target="_blank" rel="noopener" href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en">Music Usage Confirmation</a>.'
     :'By posting, you agree to TikTok’s <a target="_blank" rel="noopener" href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en">Music Usage Confirmation</a>.';
-  $('b-post').disabled=busy||!pickedFile||!priv||!!warn;
+  var inb=$('mode').value==='inbox';
+  if(inb)warn='';
+  $('b-post').disabled=busy||!pickedFile||!$('mode').value||(!inb&&!priv)||!!warn;
+}
+var NEXT={uploading:'Uploading',processing:'TikTok is processing the video',waiting:'Sent to the TikTok inbox: waiting for you to publish it in the TikTok app',published:'Published',failed:'Failed',preparing:'Preparing video'};
+function buildModes(){
+  var m=$('mode');m.innerHTML='';
+  if(granted.indexOf('video.upload')>=0){var o=document.createElement('option');o.value='inbox';o.textContent='Send to my TikTok inbox as a draft (I publish it in TikTok)';m.appendChild(o);}
+  if(granted.indexOf('video.publish')>=0){var o2=document.createElement('option');o2.value='direct';o2.textContent='Direct post';m.appendChild(o2);}
+  var n=$('mode-note');
+  if(granted.indexOf('video.upload')<0){n.textContent='Draft upload (video.upload) is not approved for this connection, so it is not offered. Tick video.upload under Reconnect once TikTok approves it for your app.';show('mode-note',true);}
+  else show('mode-note',false);
+  m.onchange=modeUi;modeUi();
+}
+function modeUi(){
+  var inbox=$('mode').value==='inbox';
+  ['privacy','o-comment','o-duet','o-stitch','o-disc'].forEach(function(i){var el=$(i);var row=el.closest('.tg')||el;});
+  show('direct-opts',!inbox);
+  if(!inbox&&creatorInfo&&(creatorInfo.privacy_level_options||[]).join()==='SELF_ONLY'){
+    $('mode-note').textContent='Your TikTok app is not audited yet, so direct posts can only be private (Only me). After posting, open the video in TikTok, make your account public if needed, and change this post\u2019s visibility to Everyone.';show('mode-note',true);
+  }
+  updateUi();
+}
+function prog(p){show('prog',p!==null);$('prog-bar').style.width=(p||0)+'%';}
+async function upload(path,token,file,cb){
+  cb(30);
+  var up=await sb.storage.from('social-videos').uploadToSignedUrl(path,token,file,{contentType:'video/mp4'});
+  if(up.error)throw new Error('Upload failed: '+up.error.message);
+}
+async function track(publishId){
+  for(var i=0;i<60;i++){
+    var s=await api('poll',{publish_id:publishId});
+    if(s.status==='FAILED')throw new Error('TikTok could not process the video'+(s.fail_reason?': '+s.fail_reason:'.'));
+    if(s.status==='PUBLISH_COMPLETE')return 'published';
+    if(s.status==='SEND_TO_USER_INBOX')return 'waiting';
+    note('post-msg',STATUS[s.status]||'Processing\u2026','warn');
+    await new Promise(function(res){setTimeout(res,4000);});
+  }
+  return 'processing';
+}
+async function sendIt(path,retryId){
+  var inbox=$('mode').value==='inbox',disc=!inbox&&$('o-disc').checked;
+  var r=await api('post',{mode:inbox?'inbox':'direct',path:path,retry_id:retryId||undefined,title:$('title').value,privacy_level:inbox?undefined:$('privacy').value,
+    disable_comment:!$('o-comment').checked,disable_duet:!$('o-duet').checked,disable_stitch:!$('o-stitch').checked,
+    brand_organic_toggle:disc&&$('o-own').checked,brand_content_toggle:disc&&$('o-brand').checked});
+  note('post-msg','Sent. TikTok is processing the video\u2026','warn');
+  var end=await track(r.publish_id);
+  if(end==='waiting')note('post-msg','Sent to your TikTok inbox. Open TikTok, check the notification, review the video and caption, then publish it and choose Everyone.','ok');
+  else if(end==='published')note('post-msg','Posted on TikTok. '+(inbox?'':'If it was posted as Only me, open it in TikTok and change the visibility to Everyone (make your account public first if it is private).'),'ok');
+  else note('post-msg','TikTok is still processing. Check the list below or the TikTok app in a few minutes.','warn');
 }
 $('b-post').onclick=async function(){
-  if(busy)return;busy=true;updateUi();note('post-msg','Uploading the video…','warn');
+  if(busy)return;busy=true;updateUi();prog(0);note('post-msg','Preparing video\u2026','warn');
   try{
     var prep=await sb.functions.invoke('social-post-video',{body:{action:'prepare'}});
     if(prep.error||!prep.data||!prep.data.path)throw new Error('Could not prepare the upload.');
-    var up=await sb.storage.from('social-videos').uploadToSignedUrl(prep.data.path,prep.data.token,pickedFile,{contentType:'video/mp4'});
-    if(up.error)throw new Error('Upload failed: '+up.error.message);
-    note('post-msg','Sending the video to TikTok…','warn');
-    var disc=$('o-disc').checked;
-    var r=await api('post',{path:prep.data.path,title:$('title').value,privacy_level:$('privacy').value,
-      disable_comment:!$('o-comment').checked,disable_duet:!$('o-duet').checked,disable_stitch:!$('o-stitch').checked,
-      brand_organic_toggle:disc&&$('o-own').checked,brand_content_toggle:disc&&$('o-brand').checked});
-    for(var i=0;i<60;i++){
-      var s=await api('poll',{publish_id:r.publish_id});
-      if(s.status==='FAILED'){throw new Error('TikTok could not publish the video'+(s.fail_reason?': '+s.fail_reason:'.'));}
-      if(s.status==='PUBLISH_COMPLETE'||s.status==='SEND_TO_USER_INBOX'){note('post-msg',STATUS[s.status]+' (ID '+r.publish_id+')','ok');busy=false;updateUi();return;}
-      note('post-msg',STATUS[s.status]||'Processing…','warn');
-      await new Promise(function(res){setTimeout(res,4000);});
-    }
-    note('post-msg','TikTok is still processing the video. Check the TikTok app in a few minutes. (ID '+r.publish_id+')','warn');
+    note('post-msg','Uploading\u2026','warn');
+    await upload(prep.data.path,prep.data.token,pickedFile,prog);
+    prog(100);
+    await sendIt(prep.data.path);
   }catch(e){note('post-msg',e.message,'bad');}
-  busy=false;updateUi();
+  prog(null);busy=false;updateUi();loadHist();
 };
+async function loadHist(){
+  try{
+    var r=await api('history'),h=$('hist');h.innerHTML='';show('c-hist',true);
+    if(!r.posts.length){h.textContent='Nothing sent yet.';return;}
+    r.posts.forEach(function(p){
+      var d=document.createElement('div');d.className='h';
+      var t=document.createElement('div');t.innerHTML='<b></b> <span class="pill"></span>';
+      t.firstChild.textContent=(p.mode==='inbox'?'Inbox draft':'Direct post')+' \u00b7 '+new Date(p.created_at).toLocaleString();
+      var pl=t.querySelector('.pill');pl.textContent=NEXT[p.status]||p.status;pl.className='pill '+(p.status==='failed'?'bad':p.status==='published'||p.status==='waiting'?'ok':'warn');
+      d.appendChild(t);
+      var c=document.createElement('small');c.textContent=(p.title||'(no caption)').slice(0,120)+(p.fail_reason?' \u2014 '+p.fail_reason:'');d.appendChild(c);
+      if(p.status==='failed'&&p.video_path&&!busy){
+        var b=document.createElement('button');b.className='sec';b.textContent='Retry';b.style.cssText='margin:.4rem 0 0 .5rem;padding:.3rem .7rem';
+        b.onclick=async function(){busy=true;updateUi();try{await sendIt(p.video_path,p.id);}catch(e){note('post-msg',e.message,'bad');}busy=false;updateUi();loadHist();};
+        d.appendChild(b);
+      }else if(p.status==='processing'&&p.publish_id){
+        var b2=document.createElement('button');b2.className='sec';b2.textContent='Check status';b2.style.cssText='margin:.4rem 0 0 .5rem;padding:.3rem .7rem';
+        b2.onclick=async function(){try{await track(p.publish_id);}catch(e){note('post-msg',e.message,'bad');}loadHist();};
+        d.appendChild(b2);
+      }
+      h.appendChild(d);
+    });
+  }catch(e){}
+}
+$('b-hist').onclick=loadHist;
 
 sb.auth.getSession().then(function(r){refresh(r.data.session);});
 })();

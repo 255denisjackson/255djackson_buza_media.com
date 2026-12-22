@@ -1,6 +1,6 @@
 // deno-lint-ignore-file no-explicit-any
 // tiktok-api: backend for the editors' TikTok page (tiktok.html). Admin only.
-// TikTok products used: Login Kit (scope user.info.basic) and Content Posting API (scope video.publish, Direct Post, FILE_UPLOAD).
+// TikTok products used: Login Kit (user.info.basic) and Content Posting API: video.upload (send to the TikTok inbox as a draft) and/or video.publish (Direct Post). FILE_UPLOAD only.
 // Needs two rows in app_secrets: tiktok_client_key, tiktok_client_secret. Tokens are stored server side only.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -14,7 +14,8 @@ const json = (b: unknown, status = 200) =>
 
 const API = 'https://open.tiktokapis.com';
 const REDIRECT = 'https://255denisjackson.github.io/255djackson_buza_media.com/tiktok.html';
-const SCOPES = 'user.info.basic,video.publish';
+const ALLOWED = ['video.upload', 'video.publish'];
+const DEFAULT_SCOPES = 'user.info.basic,video.publish';
 const BUCKET = 'social-videos';
 const MAX_BYTES = 64 * 1024 * 1024; // one chunk (TikTok allows single-chunk uploads up to 64 MB)
 
@@ -29,6 +30,9 @@ async function authorized(req: Request, url: string) {
 const getSecret = async (db: any, name: string) =>
   (await db.from('app_secrets').select('value').eq('name', name).maybeSingle()).data?.value as string | undefined;
 const setSecret = (db: any, name: string, value: string) => db.from('app_secrets').upsert({ name, value });
+
+// connections made before scopes were recorded only ever asked for video.publish
+const grantedScopes = (v?: string) => { const l = (v ?? '').split(/[ ,]+/).filter(Boolean); return l.length ? l : ['user.info.basic', 'video.publish']; };
 
 async function oauth(db: any, params: Record<string, string>) {
   const client_key = await getSecret(db, 'tiktok_client_key'), client_secret = await getSecret(db, 'tiktok_client_secret');
@@ -48,6 +52,7 @@ async function saveTokens(db: any, t: any) {
     token_expires_at: new Date(Date.now() + (t.expires_in ?? 86400) * 1000).toISOString(), updated_at: new Date().toISOString(),
   });
   if (t.refresh_token) await setSecret(db, 'tiktok_refresh_token', t.refresh_token);
+  if (t.scope) await setSecret(db, 'tiktok_granted_scopes', String(t.scope));
 }
 async function accessToken(db: any) {
   const { data } = await db.from('social_credentials').select('access_token,token_expires_at').eq('platform', 'tiktok').maybeSingle();
@@ -86,13 +91,17 @@ Deno.serve(async (req) => {
         const r = await fetch(`${API}/v2/user/info/?fields=open_id,avatar_url,display_name`, { headers: { Authorization: `Bearer ${token}` } });
         const j = await r.json(); account = j?.data?.user ?? null;
       } catch { /* not connected */ }
-      return json({ configured, connected: !!account, account, redirect_uri: REDIRECT, scopes: SCOPES });
+      const granted = grantedScopes(await getSecret(db, 'tiktok_granted_scopes'));
+      const { data: cr } = await db.from('social_credentials').select('token_expires_at').eq('platform', 'tiktok').maybeSingle();
+      return json({ configured, connected: !!account, account, redirect_uri: REDIRECT, granted, token_expires_at: cr?.token_expires_at ?? null });
     }
 
     if (body.action === 'auth_url') {
       const key = await getSecret(db, 'tiktok_client_key');
       if (!key) return json({ error: 'TikTok client key is not saved yet' }, 400);
-      const p = new URLSearchParams({ client_key: key, scope: SCOPES, response_type: 'code', redirect_uri: REDIRECT, state: String(body.state ?? '').slice(0, 100) });
+      const want = Array.isArray(body.scopes) ? body.scopes.filter((x: string) => ALLOWED.includes(x)) : [];
+      const scope = want.length ? ['user.info.basic', ...want].join(',') : DEFAULT_SCOPES;
+      const p = new URLSearchParams({ client_key: key, scope, response_type: 'code', redirect_uri: REDIRECT, state: String(body.state ?? '').slice(0, 100) });
       return json({ url: `https://www.tiktok.com/v2/auth/authorize/?${p}` });
     }
 
@@ -109,42 +118,81 @@ Deno.serve(async (req) => {
 
     if (body.action === 'post') {
       const token = await accessToken(db);
+      const mode = body.mode === 'inbox' ? 'inbox' : 'direct';
+      const granted = grantedScopes(await getSecret(db, 'tiktok_granted_scopes'));
+      if (mode === 'inbox' && !granted.includes('video.upload'))
+        return json({ error: 'The video.upload permission is not approved for this TikTok app or account, so sending to the TikTok inbox is not available. Reconnect with video.upload ticked once TikTok approves it.' }, 400);
+      if (mode === 'direct' && !granted.includes('video.publish'))
+        return json({ error: 'The video.publish permission is not approved for this account.' }, 400);
       const path = String(body.path ?? '');
       if (!/^videos\/[A-Za-z0-9._-]+\.mp4$/.test(path)) return json({ error: 'bad video path' }, 400);
       const title = String(body.title ?? '').slice(0, 2200);
-      const info = await tt('/v2/post/publish/creator_info/query/', token);
-      const privacy = String(body.privacy_level ?? '');
-      if (!(info.privacy_level_options ?? []).includes(privacy)) return json({ error: 'choose who can view the video' }, 400);
-      const brandContent = body.brand_content_toggle === true;
-      if (brandContent && privacy === 'SELF_ONLY') return json({ error: 'branded content cannot be private' }, 400);
-
+      let privacy = '';
+      let info: any = {};
+      if (mode === 'direct') {
+        info = await tt('/v2/post/publish/creator_info/query/', token);
+        privacy = String(body.privacy_level ?? '');
+        if (!(info.privacy_level_options ?? []).includes(privacy)) return json({ error: 'choose who can view the video' }, 400);
+        if (body.brand_content_toggle === true && privacy === 'SELF_ONLY') return json({ error: 'branded content cannot be private' }, 400);
+      }
       const v = await fetch(db.storage.from(BUCKET).getPublicUrl(path).data.publicUrl);
       if (!v.ok) return json({ error: 'the uploaded video was not found' }, 400);
       const bytes = new Uint8Array(await v.arrayBuffer());
       if (bytes.length < 1024 || bytes.length > MAX_BYTES) return json({ error: 'video must be between 1 KB and 64 MB' }, 400);
 
-      const init = await tt('/v2/post/publish/video/init/', token, {
-        post_info: {
-          title, privacy_level: privacy,
-          disable_comment: body.disable_comment !== false || info.comment_disabled === true,
-          disable_duet: body.disable_duet !== false || info.duet_disabled === true,
-          disable_stitch: body.disable_stitch !== false || info.stitch_disabled === true,
-          brand_content_toggle: brandContent, brand_organic_toggle: body.brand_organic_toggle === true,
-        },
-        source_info: { source: 'FILE_UPLOAD', video_size: bytes.length, chunk_size: bytes.length, total_chunk_count: 1 },
-      });
-      if (!init.upload_url || !init.publish_id) throw new Error('TikTok did not return an upload address');
-      const up = await fetch(init.upload_url, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'video/mp4', 'Content-Length': String(bytes.length), 'Content-Range': `bytes 0-${bytes.length - 1}/${bytes.length}` },
-        body: bytes,
-      });
-      if (!up.ok) throw new Error(`TikTok upload failed (${up.status})`);
-      return json({ publish_id: init.publish_id });
+      let rowId: string | undefined = body.retry_id ? String(body.retry_id) : undefined;
+      if (rowId) {
+        const { data: old } = await db.from('tiktok_posts').select('attempts').eq('id', rowId).maybeSingle();
+        await db.from('tiktok_posts').update({ status: 'uploading', fail_reason: null, attempts: (old?.attempts ?? 0) + 1, updated_at: new Date().toISOString() }).eq('id', rowId);
+      } else {
+        const ins = await db.from('tiktok_posts').insert({ mode, title, privacy_level: privacy || null, video_path: path, video_bytes: bytes.length, status: 'uploading', attempts: 1 }).select('id').single();
+        rowId = ins.data?.id;
+      }
+      const mark = (patch: Record<string, unknown>) => db.from('tiktok_posts').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', rowId);
+      try {
+        const source_info = { source: 'FILE_UPLOAD', video_size: bytes.length, chunk_size: bytes.length, total_chunk_count: 1 };
+        const init = mode === 'inbox'
+          ? await tt('/v2/post/publish/inbox/video/init/', token, { source_info })
+          : await tt('/v2/post/publish/video/init/', token, {
+              post_info: {
+                title, privacy_level: privacy,
+                disable_comment: body.disable_comment !== false || info.comment_disabled === true,
+                disable_duet: body.disable_duet !== false || info.duet_disabled === true,
+                disable_stitch: body.disable_stitch !== false || info.stitch_disabled === true,
+                brand_content_toggle: body.brand_content_toggle === true, brand_organic_toggle: body.brand_organic_toggle === true,
+              },
+              source_info,
+            });
+        if (!init.upload_url || !init.publish_id) throw new Error('TikTok did not return an upload address');
+        let up: Response | null = null;
+        for (let a = 0; a < 3; a++) { // retry the upload itself on temporary errors
+          up = await fetch(init.upload_url, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'video/mp4', 'Content-Length': String(bytes.length), 'Content-Range': `bytes 0-${bytes.length - 1}/${bytes.length}` },
+            body: bytes,
+          });
+          if (up.ok || up.status < 500) break;
+          await new Promise((r) => setTimeout(r, 1500 * (a + 1)));
+        }
+        if (!up || !up.ok) throw new Error(`TikTok upload failed (${up?.status})`);
+        await mark({ publish_id: init.publish_id, status: 'processing' });
+        return json({ publish_id: init.publish_id, id: rowId, mode });
+      } catch (e) {
+        await mark({ status: 'failed', fail_reason: String((e as Error).message).slice(0, 300) });
+        throw e;
+      }
+    }
+
+    if (body.action === 'history') {
+      const { data } = await db.from('tiktok_posts').select('*').order('created_at', { ascending: false }).limit(15);
+      return json({ posts: data ?? [] });
     }
 
     if (body.action === 'poll') {
       const d = await tt('/v2/post/publish/status/fetch/', await accessToken(db), { publish_id: String(body.publish_id ?? '') });
+      const pid = String(body.publish_id ?? '');
+      const map: Record<string, string> = { PROCESSING_UPLOAD: 'uploading', PROCESSING_DOWNLOAD: 'processing', SEND_TO_USER_INBOX: 'waiting', PUBLISH_COMPLETE: 'published', FAILED: 'failed' };
+      if (pid && map[d.status]) await db.from('tiktok_posts').update({ status: map[d.status], fail_reason: d.fail_reason ?? null, updated_at: new Date().toISOString() }).eq('publish_id', pid);
       return json({ status: d.status, fail_reason: d.fail_reason ?? null });
     }
 
@@ -156,7 +204,7 @@ Deno.serve(async (req) => {
           await fetch(`${API}/v2/oauth/revoke/`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_key, client_secret, token: data.access_token }) });
       } catch { /* best effort */ }
       await db.from('social_credentials').delete().eq('platform', 'tiktok');
-      await db.from('app_secrets').delete().eq('name', 'tiktok_refresh_token');
+      await db.from('app_secrets').delete().in('name', ['tiktok_refresh_token', 'tiktok_granted_scopes']);
       await db.from('social_accounts').update({ account_ref: null, display_handle: null, enabled: false }).eq('platform', 'tiktok');
       return json({ connected: false });
     }
