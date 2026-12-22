@@ -234,7 +234,7 @@
     var s=document.createElement('style');s.textContent=CSS+CSS2;document.head.appendChild(s);
     ov=document.createElement('div');ov.id='vs-ov';ov.style.display='none';
     ov.innerHTML=
-     '<div class="top"><button class="ib" id="vs-x" aria-label="Close">'+sym('x',22)+'</button><div class="ttl">Video Studio</div><button class="pill" id="vs-q">Queue</button><button class="pill" id="vs-fb">⚽ Results</button><button class="pill" id="vs-fmt">Banner</button><button class="exp" id="vs-exp">Export</button></div>'+
+     '<div class="top"><button class="ib" id="vs-x" aria-label="Close">'+sym('x',22)+'</button><div class="ttl">Video Studio</div><button class="pill" id="vs-q">Queue</button><button class="pill" id="vs-fb">⚽ Results</button><button class="pill" id="vs-st">😂 Stories</button><button class="pill" id="vs-fmt">Banner</button><button class="exp" id="vs-exp">Export</button></div>'+
      '<div class="stage" id="vs-stage"><canvas id="vs-cv"></canvas><div class="empty" id="vs-empty"><div class="eic">'+sym('ti-video',34)+'</div><div style="color:#c5cad3;font-weight:600">Start with your video or picture</div><div style="color:#7d8491;font-size:.8rem">Then add your banner, logo, text and more</div><button id="vs-first">'+sym('plus',20)+' Add video or picture</button></div></div>'+
      '<div class="tp"><span id="vs-time">00:00.0 / 00:00.0</span><div class="mid"><button class="ib play" id="vs-play" aria-label="Play">'+sym('play',30)+'</button></div><span><button class="pill" id="vs-spd" style="padding:.3rem .65rem;font-size:.72rem"></button><button class="ib" id="vs-zo" aria-label="Zoom timeline out">'+sym('minus',20)+'</button><button class="ib" id="vs-zi" aria-label="Zoom timeline in">'+sym('plus',20)+'</button></span></div>'+
      '<div class="tlw"><div class="tls" id="vs-tls"><div class="tli" id="vs-tli"></div></div><div class="ph"></div></div>'+
@@ -652,6 +652,7 @@
   function wire(){
     $('vs-x').onclick=close;
     $('vs-fb').onclick=openFootball;
+    $('vs-st').onclick=openStories;
     $('vs-fmt').onclick=function(){st.fmt=FMTS[(FMTS.indexOf(st.fmt)+1)%FMTS.length];this.textContent=FLAB[st.fmt];if(st.fmt!=='banner')bsheet=false;toolbar();sheet();sizeCv();draw();};
     $('vs-first').onclick=function(){pickFile('vs-fv');};
     $('vs-play').onclick=function(){setPlaying(!playing);};
@@ -985,6 +986,95 @@
     }
     el.style.display='flex';FB.view=FB.view==='card'&&FB.M?'card':'list';fbRender();fbLoad(false);
     if(FB.view==='card')fbDrawCard();
+  }
+  /* ===== Katuni za Habari: funny Swahili cartoon stories written by Arena AI (key stays on this phone only) ===== */
+  var STS={items:[],busy:false,topic:'mix',style:'stick',n:4,last:null};
+  var STSTYLES={stick:'STICK FIGURE doodles: black wobbly lines, round heads, simple matchstick bodies, white or pastel plain background, hand-drawn feel',flat:'FLAT colourful cartoon: bold shapes, thick dark outlines, bright African street colours, expressive round faces (NOT 3D, NOT Disney-like)',chalk:'CHALKBOARD drawing: dark green/black board background, white and pastel chalk lines, sketchy',paper:'PAPER-CUT collage: layered flat shapes with slight shadows, warm earthy colours',comic:'Newspaper COMIC style: halftone dots, thick ink lines, limited 3-colour palette'};
+  var STTOP={mix:'mchanganyiko wa habari za mtaani, michezo, burudani na maisha ya kila siku Tanzania',sport:'michezo (mpira wa miguu, Yanga, Simba, Taifa Stars, EPL, mashabiki wa mtaani)',ent:'burudani (muziki wa Bongo Fleva, filamu, mitandao ya kijamii, vichekesho, mitindo)',pol:'maisha ya kisiasa na kijamii ya kila siku kwa utani mwepesi (bei za vitu, foleni, umeme, mitandao, uchaguzi wa mtaa) bila kumdhihaki kiongozi, chama wala serikali',street:'maisha ya mtaani (daladala, bodaboda, mama lishe, bei za soko, simu na vocha)'};
+  function stKey(){try{return localStorage.getItem('vs_arena_key')||'';}catch(e){return '';}}
+  function stGetS(k,d){try{return localStorage.getItem(k)||d;}catch(e){return d;}}
+  function stClean(svg){
+    try{var d=new DOMParser().parseFromString(svg,'image/svg+xml'),r=d.documentElement;if(!r||r.nodeName.toLowerCase()!=='svg'||d.querySelector('parsererror'))return '';
+      var bad=['script','foreignobject','image','use','iframe','audio','video','a','animate','set','style'];
+      [].slice.call(r.querySelectorAll('*')).forEach(function(e){if(bad.indexOf(e.nodeName.toLowerCase())>=0){e.remove();return;}[].slice.call(e.attributes).forEach(function(a){var n=a.name.toLowerCase(),v=String(a.value);if(/^on/.test(n)||/^(href|xlink:href)$/.test(n)||/javascript:|url\(\s*['"]?https?:/i.test(v))e.removeAttribute(a.name);});});
+      r.setAttribute('xmlns','http://www.w3.org/2000/svg');r.setAttribute('width','400');r.setAttribute('height','400');if(!r.getAttribute('viewBox'))r.setAttribute('viewBox','0 0 400 400');
+      return new XMLSerializer().serializeToString(r);}catch(e){return '';}
+  }
+  function stParse(txt){var a=txt.indexOf('{'),b=txt.lastIndexOf('}');if(a<0||b<a)return null;try{return JSON.parse(txt.slice(a,b+1));}catch(e){return null;}}
+  async function stMake(){
+    if(STS.busy)return;var key=stKey();if(!key){toast('Weka API key kwanza (⚙ Mipangilio).','error');$('st-set').open=true;return;}
+    var heads=$('st-heads').value.trim().slice(0,1500),n=STS.n,sty=STSTYLES[STS.style],base=(stGetS('vs_arena_proxy','')||'https://api.arena.ai').replace(/\/+$/,''),model=stGetS('vs_arena_model','arena-auto');
+    var sys='Wewe ni mwandishi wa katuni za vichekesho wa Tanzania. Andika hadithi fupi ya KUCHEKESHA kwa KISWAHILI cha mtaani kinachoeleweka, yenye sehemu '+n+' (panels), kila sehemu ina maelezo mafupi (maneno yasiyozidi 16) na picha ya SVG.\n'+
+     'SHERIA: (1) Hadithi iendane na habari zinazovuma Tanzania kuhusu: '+STTOP[STS.topic]+'. (2) Tumia habari zilizotolewa hapa chini ikiwa zipo; kama hazipo, tumia mada zinazojulikana kuvuma mtaani. (3) Utani wa kirafiki tu: usimdhihaki, usimtukane wala kumhusisha na jambo baya kiongozi yeyote, serikali, chama, dini, kabila au mtu halisi; usitumie majina ya watu halisi — tumia wahusika wa kubuni (Mzee Juma, Mama Neema, Bodaboda Baraka n.k.). Majina ya timu (Yanga, Simba) yanaruhusiwa. (4) Mwisho wa hadithi uwe na kicheko (punchline).\n'+
+     'PICHA (SVG): kila picha iwe SVG kamili yenye viewBox="0 0 400 400", rangi ya mandhari (rect ya nyuma), wahusika rahisi, STAILI: '+sty+'. Usitumie <script>, <image>, <foreignObject>, <use>, viungo vya nje wala fonti za nje. Usiandike maneno marefu ndani ya SVG (maneno 0-3 tu, kwa mfano "GOOO!"). Picha zisifanane na animation ya kampuni yoyote.\n'+
+     'TOA JSON PEKEE (bila maelezo mengine) kwa muundo: {"title":"kichwa cha hadithi","panels":[{"caption":"...","svg":"<svg ...>...</svg>"}]}';
+    var user='Tengeneza hadithi mpya. '+(heads?'Habari za leo za kutumia:\n'+heads:'Hakuna habari zilizobandikwa; chagua mada inayovuma.')+'\nSehemu: '+n+'.';
+    STS.busy=true;stRender('load');
+    try{
+      var ctl=new AbortController(),tm=setTimeout(function(){ctl.abort();},120000);
+      var r=await fetch(base+'/v1/chat/completions',{method:'POST',signal:ctl.signal,headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify({model:model,temperature:0.9,max_tokens:6000,messages:[{role:'system',content:sys},{role:'user',content:user}]})});
+      clearTimeout(tm);
+      if(!r.ok){var em=r.status===401?'API key si sahihi.':r.status===402?'Akaunti ya Arena haina salio.':r.status===429?'Maombi mengi mno. Subiri kidogo ujaribu tena.':'Hitilafu ya Arena ('+r.status+').';throw new Error(em);}
+      var j=await r.json(),txt=(j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content)||'';
+      if(Array.isArray(txt))txt=txt.map(function(x){return x.text||'';}).join('');
+      var o=stParse(String(txt));if(!o||!Array.isArray(o.panels)||!o.panels.length)throw new Error('Jibu halikueleweka. Bonyeza tena kutengeneza.');
+      var ps=o.panels.slice(0,8).map(function(p){return {cap:String(p.caption||'').slice(0,160),svg:stClean(String(p.svg||''))};});
+      STS.last={title:String(o.title||'Katuni ya Leo').slice(0,80),panels:ps};
+      STS.busy=false;stRender('done');
+    }catch(e){STS.busy=false;var m=(e&&e.name==='AbortError')?'Imechukua muda mrefu. Jaribu tena.':((e&&e.message==='Failed to fetch')?'Simu imeshindwa kufikia Arena. Huenda kivinjari kimezuia (CORS) au huna intaneti. Angalia "Proxy" kwenye ⚙ Mipangilio.':(e&&e.message)||'Hitilafu.');stRender('err',m);}
+  }
+  function stRender(mode,msg){
+    var out=$('st-out');if(!out)return;out.innerHTML='';var gen=$('st-go');if(gen)gen.disabled=(mode==='load');
+    if(mode==='load'){out.innerHTML='<div class="stm"><div class="stsp"></div>Naandika hadithi na kuchora… (hadi dakika 1)</div>';return;}
+    if(mode==='err'){out.innerHTML='<div class="stm">⚠️ '+fbEsc(msg)+'</div>';return;}
+    if(mode!=='done'||!STS.last)return;
+    var L=STS.last,h=document.createElement('div');h.className='stti';h.textContent=L.title;out.appendChild(h);
+    L.panels.forEach(function(p,i){var c=document.createElement('div');c.className='stp';var im='';if(p.svg){im='<img alt="" src="'+URL.createObjectURL(new Blob([p.svg],{type:'image/svg+xml'}))+'">';}else im='<div class="stbad">(picha haikupatikana)</div>';c.innerHTML=im+'<p>'+(i+1)+'. '+fbEsc(p.cap)+'</p>';out.appendChild(c);});
+    var b=document.createElement('div');b.className='stbar';b.innerHTML='<button class="fbb p" id="st-dl">⬇ Hifadhi picha</button><button class="fbb" id="st-op">🎬 Studio</button><button class="fbb" id="st-re">🔄 Nyingine</button>';out.appendChild(b);
+    $('st-dl').onclick=async function(){var bl=await stBlob();if(!bl){toast('Imeshindwa kuhifadhi.','error');return;}var u=URL.createObjectURL(bl),a=document.createElement('a');a.href=u;a.download='katuni-'+Date.now()+'.png';document.body.appendChild(a);a.click();setTimeout(function(){a.remove();URL.revokeObjectURL(u);},1500);toast('Imehifadhiwa kwenye simu.','success');};
+    $('st-op').onclick=async function(){var bl=await stBlob();if(!bl){toast('Imeshindwa kufungua.','error');return;}$('st').style.display='none';loadBase(new File([bl],'katuni-'+Date.now()+'.png',{type:'image/png'}));};
+    $('st-re').onclick=stMake;
+  }
+  function stImg(svg){return new Promise(function(res){if(!svg)return res(null);var im=new Image(),u=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));im.onload=function(){res(im);};im.onerror=function(){res(null);};im.src=u;});}
+  function stWrap(c,t,maxw){var w=String(t).split(' '),ls=[],cur='';w.forEach(function(x){var tt=cur?cur+' '+x:x;if(c.measureText(tt).width>maxw&&cur){ls.push(cur);cur=x;}else cur=tt;});if(cur)ls.push(cur);return ls;}
+  async function stBlob(){
+    var L=STS.last;if(!L)return null;var W=1080,pad=40,cw=(W-pad*3)/2,ph=cw,capH=150,rows=Math.ceil(L.panels.length/2),H=200+rows*(ph+capH+pad)+130,cv=document.createElement('canvas');cv.width=W;cv.height=H;var c=cv.getContext('2d');
+    var g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,'#0b1f6b');g.addColorStop(1,'#1f65fb');c.fillStyle=g;c.fillRect(0,0,W,H);
+    c.textAlign='center';c.textBaseline='middle';c.fillStyle='#fff';var tf=64;c.font='900 '+tf+'px '+HFONT;while(c.measureText(L.title).width>W-120&&tf>30){tf-=3;c.font='900 '+tf+'px '+HFONT;}c.fillText(L.title.toUpperCase(),W/2,100);
+    c.fillStyle='#ffd23f';c.fillRect(W/2-90,150,180,6);
+    for(var i=0;i<L.panels.length;i++){var p=L.panels[i],col=i%2,row=Math.floor(i/2),x=pad+col*(cw+pad),y=190+row*(ph+capH+pad);
+      c.save();c.shadowColor='rgba(0,0,0,.35)';c.shadowBlur=24;c.fillStyle='#fff';fbRR(c,x,y,cw,ph+capH,26);c.fill();c.restore();
+      var im=await stImg(p.svg);c.save();fbRR(c,x,y,cw,ph,26);c.clip();if(im)c.drawImage(im,x,y,cw,ph);else{c.fillStyle='#e5e7eb';c.fillRect(x,y,cw,ph);}c.restore();
+      c.fillStyle='#ffd23f';c.beginPath();c.arc(x+36,y+36,24,0,Math.PI*2);c.fill();c.fillStyle='#0b1f6b';c.font='900 28px '+HFONT;c.fillText(String(i+1),x+36,y+37);
+      c.fillStyle='#0b0d11';c.textAlign='center';var fs=34;c.font='800 '+fs+'px '+HFONT;var ls=stWrap(c,p.cap,cw-40);while(ls.length>3&&fs>22){fs-=3;c.font='800 '+fs+'px '+HFONT;ls=stWrap(c,p.cap,cw-40);}
+      ls.slice(0,4).forEach(function(s,k){c.fillText(s,x+cw/2,y+ph+30+k*fs*1.25+(capH-30-Math.min(4,ls.length)*fs*1.25)/2);});}
+    c.fillStyle='#fff';c.textAlign='center';c.font='800 34px '+HFONT;c.fillText((BR()||'BUZA MEDIA').toUpperCase()+'  •  POWERED BY DENIS JACKSON',W/2,H-60);
+    return new Promise(function(r){try{cv.toBlob(function(b){r(b);},'image/png');}catch(e){r(null);}});
+  }
+  var STCSS='#st{font-family:Inter,system-ui,sans-serif}#st *{box-sizing:border-box}#st .stm{padding:1.4rem .8rem;color:#9aa1ad;text-align:center;line-height:1.5}#st .stsp{width:28px;height:28px;border-radius:50%;border:3px solid #2b3340;border-top-color:#ffd23f;margin:0 auto .6rem;animation:fbs .8s linear infinite}'+
+   '#st .stch{display:flex;gap:.4rem;overflow-x:auto;padding:.2rem 0 .5rem}#st .stch button{flex:none;border:1px solid #2b3340;background:#171b22;color:#dfe4ec;border-radius:999px;padding:.5rem .85rem;font-weight:700;font-size:.85rem}#st .stch button.on{background:#ffd23f;color:#201600;border-color:#ffd23f}'+
+   '#st textarea,#st select,#st input{width:100%;padding:.65rem .75rem;border-radius:14px;background:#0b0d11;color:#eceff4;border:1px solid #303642;font-size:.95rem;margin:.25rem 0}#st label{display:block;font-size:.74rem;color:#9aa1ad;font-weight:600;margin-top:.4rem}'+
+   '#st .stti{font-weight:900;font-size:1.15rem;margin:.9rem 0 .4rem;color:#ffd23f}#st .stp{background:#171b22;border:1px solid #262c37;border-radius:18px;overflow:hidden;margin:.55rem 0}#st .stp img{display:block;width:100%;aspect-ratio:1;background:#fff}#st .stp p{margin:0;padding:.7rem .85rem;font-weight:700;line-height:1.4}#st .stbad{aspect-ratio:1;display:grid;place-items:center;color:#6b7280;background:#1b212b}'+
+   '#st .stbar{display:flex;gap:.5rem;margin:.8rem 0}#st .stbar .fbb{flex:1}#st details{margin-top:.6rem;background:#12151c;border:1px solid #262c37;border-radius:16px;padding:.1rem .8rem .7rem}#st summary{padding:.7rem 0;font-weight:800}';
+  function openStories(){
+    var el=$('st');if(!el){el=document.createElement('div');el.id='st';
+      el.style.cssText='position:absolute;inset:0;z-index:60;background:#0e1014;display:flex;flex-direction:column;overflow:hidden;color:#eceff4';
+      el.innerHTML='<style>'+FBCSS.replace(/#fb(?![-\w])/g,'#st')+STCSS+'</style><div class="fbhd" style="background:linear-gradient(135deg,#7c2d12,#f59e0b)"><button id="st-x" aria-label="Funga">✕</button><b>😂 Katuni za Habari</b></div>'+
+        '<div style="flex:1;overflow:auto;padding:.8rem;-webkit-overflow-scrolling:touch"><div class="stch" id="st-top"><button data-t="mix" class="on">🔥 Mchanganyiko</button><button data-t="sport">⚽ Michezo</button><button data-t="ent">🎤 Burudani</button><button data-t="pol">🇹🇿 Siasa (utani)</button><button data-t="street">🏙 Mtaani</button></div>'+
+        '<label>Habari zinazovuma leo (hiari — bandika vichwa 1-3 vya habari)</label><textarea id="st-heads" rows="3" placeholder="Mfano: Yanga yashinda 3-0 dhidi ya Zamalek… / Bei ya nyanya yapanda…"></textarea>'+
+        '<div class="fbg"><label>Staili ya picha<select id="st-sty"><option value="stick">Stick figure</option><option value="flat">Katuni ya rangi</option><option value="chalk">Chalkboard</option><option value="paper">Paper-cut</option><option value="comic">Comic ya gazeti</option></select></label><label>Sehemu<select id="st-n"><option>3</option><option selected>4</option><option>5</option><option>6</option></select></label></div>'+
+        '<button class="fbb p" id="st-go" style="width:100%;margin-top:.5rem;background:linear-gradient(135deg,#ffd23f,#f59e0b);color:#201600">✨ Tengeneza hadithi</button>'+
+        '<details id="st-set"><summary>⚙ Mipangilio (Arena API key)</summary><label>API key (inahifadhiwa kwenye simu hii tu)</label><input id="st-key" type="password" autocomplete="off" placeholder="sk-arena-…"><label>Modeli</label><input id="st-mod" placeholder="arena-auto"><label>Proxy (hiari, kwa watumiaji wa hali ya juu)</label><input id="st-prx" placeholder="https://api.arena.ai"><button class="fbb" id="st-sv" style="width:100%;margin-top:.5rem">Hifadhi</button></details>'+
+        '<div id="st-out"></div><div class="stm" style="font-size:.78rem">AI haioni habari za leo yenyewe — bandika vichwa vya habari ili hadithi iendane na yanayovuma. Hadithi ni za kubuni, za utani wa kirafiki.</div></div>';
+      ov.appendChild(el);
+      $('st-x').onclick=function(){el.style.display='none';};
+      [].forEach.call(el.querySelectorAll('#st-top button'),function(b){b.onclick=function(){STS.topic=b.getAttribute('data-t');[].forEach.call(el.querySelectorAll('#st-top button'),function(x){x.classList.toggle('on',x===b);});};});
+      $('st-sty').onchange=function(){STS.style=this.value;};$('st-n').onchange=function(){STS.n=+this.value;};
+      $('st-key').value=stKey();$('st-mod').value=stGetS('vs_arena_model','');$('st-prx').value=stGetS('vs_arena_proxy','');
+      $('st-sv').onclick=function(){try{localStorage.setItem('vs_arena_key',$('st-key').value.trim());localStorage.setItem('vs_arena_model',$('st-mod').value.trim());localStorage.setItem('vs_arena_proxy',$('st-prx').value.trim());}catch(e){}toast('Imehifadhiwa.','success');$('st-set').open=false;};
+      $('st-go').onclick=stMake;
+    }
+    el.style.display='flex';if(!stKey())$('st-set').open=true;
   }
   function loadBase(file){
     if(!file)return;
