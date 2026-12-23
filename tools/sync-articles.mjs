@@ -98,6 +98,7 @@ const store = new Map();
 for (const f of readdirSync(DIR).filter((f) => f.endsWith('.json'))) for (const a of JSON.parse(readFileSync(`${DIR}/${f}`, 'utf8'))) store.set(a.id, a);
 const removed = new Set(existsSync(REMOVED) ? JSON.parse(readFileSync(REMOVED, 'utf8')) : []);
 const before = store.size;
+for (const a of [...store.values()]) if (removed.has(a.short_code)) store.delete(a.id);
 
 // ---------- merge in whatever each database has ----------
 let answered = 0, added = 0, changed = 0;
@@ -107,10 +108,10 @@ for (const src of SOURCES) {
     answered++;
     let a = 0, c = 0;
     for (const raw of rows) {
-      if (!raw.id || !raw.short_code || !raw.title || (raw.status && raw.status !== 'published')) continue;
+      if (!raw.id || !raw.short_code || !raw.title || (raw.status && raw.status !== 'published') || removed.has(raw.short_code)) continue;
       const next = clean(raw), have = store.get(next.id);
       if (!have) { store.set(next.id, next); a++; }
-      else if (next.updated_at > have.updated_at && contentOf(next) !== contentOf(have)) { store.set(next.id, next); c++; }
+      else if ((next.updated_at || '') > (have.updated_at || '') && contentOf(next) !== contentOf(have)) { store.set(next.id, next); c++; }
     }
     added += a; changed += c;
     say(`${src.name}: ${rows.length} stories read, ${a} new, ${c} edited`);
@@ -121,7 +122,6 @@ if (!answered) say('No database answered; the stories already saved in GitHub ar
 // ---------- write one file per month ----------
 const months = new Map();
 for (const a of store.values()) {
-  if (removed.has(a.short_code)) continue;
   const m = a.created_at.slice(0, 7);
   if (!months.has(m)) months.set(m, []);
   months.get(m).push(a);

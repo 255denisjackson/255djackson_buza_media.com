@@ -1,0 +1,7 @@
+# Built by build-seo.mjs every time the site is published
+/a/
+/data/site/
+/sitemap.xml
+/news-sitemap.xml
+/feed.xml
+node_modules/

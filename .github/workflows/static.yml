@@ -1,4 +1,5 @@
-# Builds the article pages + sitemaps, then publishes the whole site to GitHub Pages.
+# Saves new stories from the databases into this repository, builds the story lists, article pages and sitemaps,
+# then publishes the whole site to GitHub Pages.
 name: Deploy static content to Pages
 
 on:
@@ -9,7 +10,7 @@ on:
     - cron: '*/30 * * * *'
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -30,7 +31,18 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Build article pages and sitemaps
+      - name: Save new stories in GitHub
+        continue-on-error: true # a database problem must never stop the site from being published
+        run: |
+          node tools/sync-articles.mjs
+          git config user.name "buza-media-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add data/articles
+          if git diff --cached --quiet; then echo "nothing new"; else
+            git commit -q -m "Save new stories"
+            git push || echo "::warning::Could not save the new stories this time; the next run tries again."
+          fi
+      - name: Build story lists, article pages and sitemaps
         run: node build-seo.mjs
       - name: Setup Pages
         uses: actions/configure-pages@v5
