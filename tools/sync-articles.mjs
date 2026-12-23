@@ -50,19 +50,29 @@ async function readRest(src) {
   }
 }
 
-// The Neon read function has no paging, so read each category from both ends and keep one of each story.
+// The Neon read function has no paging and only allows some columns, so: drop the columns it refuses,
+// and read each category from both ends, keeping one of each story.
 async function readNeon(src) {
   const q = (o) => { const u = new URL(src.url + '/read'); for (const [k, v] of Object.entries(o)) u.searchParams.set(k, v); return getJson(u.toString()); };
-  const LIMIT = 500, byId = new Map(), truncated = [];
-  const cats = await q({ table: 'categories', select: 'id,name' });
-  for (const c of cats) {
-    const base = { table: 'articles', select: SELECT, eq: 'category_id:' + c.id, limit: LIMIT };
+  const LIMIT = 500, byId = new Map(), truncated = [], refused = [];
+  let cols = SELECT.split(',');
+  for (;;) {
+    try { (await q({ table: 'articles', select: cols.join(','), order: 'created_at.desc', limit: LIMIT })).forEach((r) => byId.set(r.id, r)); break; }
+    catch (e) {
+      const bad = (String(e.message).match(/bad column ([\w()]+)/) || [])[1];
+      if (!bad || !cols.includes(bad)) throw e;
+      cols = cols.filter((c) => c !== bad); refused.push(bad);
+    }
+  }
+  if (refused.length) say('Neon does not share: ' + refused.join(', '));
+  for (const c of await q({ table: 'categories', select: 'id,name' })) {
+    const base = { table: 'articles', select: cols.join(','), eq: 'category_id:' + c.id, limit: LIMIT };
     const newest = await q({ ...base, order: 'created_at.desc' });
     newest.forEach((r) => byId.set(r.id, r));
     if (newest.length >= LIMIT) {
-      const before = byId.size, oldest = await q({ ...base, order: 'created_at.asc' });
+      const seen = new Set(newest.map((r) => r.id)), oldest = await q({ ...base, order: 'created_at.asc' });
       oldest.forEach((r) => byId.set(r.id, r));
-      if (byId.size - before === oldest.length) truncated.push(c.name); // the two ends never met
+      if (!oldest.some((r) => seen.has(r.id))) truncated.push(c.name); // the two ends never met
     }
   }
   if (truncated.length) say(`Neon: there may be more stories than could be read in ${truncated.join(', ')}`, 'warning');
