@@ -101,20 +101,29 @@ const before = store.size;
 for (const a of [...store.values()]) if (removed.has(a.short_code)) store.delete(a.id);
 
 // ---------- merge in whatever each database has ----------
+// Once a database has been emptied, the news fetcher no longer remembers old stories and could add one again with a
+// new id. A story whose source link is already saved is therefore not added a second time.
+const linkOf = (a) => String(a.source_url || '').toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[?#]at_medium=.*$/, '').replace(/\/$/, '');
+const links = new Set([...store.values()].map(linkOf).filter(Boolean));
 let answered = 0, added = 0, changed = 0;
 for (const src of SOURCES) {
   try {
     const rows = await (src.kind === 'neon' ? readNeon(src) : readRest(src));
     answered++;
-    let a = 0, c = 0;
+    let a = 0, c = 0, repeats = 0;
     for (const raw of rows) {
       if (!raw.id || !raw.short_code || !raw.title || (raw.status && raw.status !== 'published') || removed.has(raw.short_code)) continue;
       const next = clean(raw), have = store.get(next.id);
-      if (!have) { store.set(next.id, next); a++; }
+      if (!have) {
+        const link = linkOf(next);
+        if (link && links.has(link)) { repeats++; continue; }
+        if (link) links.add(link);
+        store.set(next.id, next); a++;
+      }
       else if ((next.updated_at || '') > (have.updated_at || '') && contentOf(next) !== contentOf(have)) { store.set(next.id, next); c++; }
     }
     added += a; changed += c;
-    say(`${src.name}: ${rows.length} stories read, ${a} new, ${c} edited`);
+    say(`${src.name}: ${rows.length} stories read, ${a} new, ${c} edited${repeats ? `, ${repeats} already saved under another code` : ''}`);
   } catch (e) { say(`${src.name} was skipped: ${String(e.message || e).replace(/\s+/g, ' ')}`, 'warning'); }
 }
 if (!answered) say('No database answered; the stories already saved in GitHub are used.', 'warning');
