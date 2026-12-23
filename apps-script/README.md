@@ -76,3 +76,26 @@ Browser in-page video uploads, per-user logins, and real WebPush sending need ex
 (Drive upload UI, a login action, ECDSA signing) — see “Known limits” in `../sheets/schema.md`.
 Articles, trending fetch, downloads, queues, settings, views/likes, search and Meta/YouTube/TikTok
 posting all work from the Sheet + Apps Script today.
+
+## Admin login (Excel database)
+
+Admins register in the Sheet `admins` tab (email + SHA-256(salt:password) hash + salt — never a plain
+password) and sign in at **`admin.html`** or the main site login (when `BUZA_SHEET_API_URL` is set, the
+main login tries the Excel admin first, then Supabase). Sessions (7 days) live in `admin_sessions`;
+the browser proves the password with a one-time challenge so the plain password never travels.
+
+- **First admin:** Sheet menu **Buza Media → Create / reset admin…**, or the first-time form on
+  `admin.html`, or `?action=setupAdmin&email=…&password=…` (only while no admin exists; afterwards
+  it needs `ADMIN_TOKEN`).
+- Actions: `adminChallenge`, `adminLogin`, `adminLogin`, `adminMe`, `adminLogout`, `setupAdmin`, `listAdmins`,
+  `createAdmin`, `updateAdmin`, `deleteAdmin`. 5 wrong tries lock an account for 15 minutes.
+- `admin.html` performs every Admin activity on the Sheet backend: fetch today's news with pictures,
+  download-by-URL, compose/publish/edit/feature/delete posts, news search, auto-post toggle + queues,
+  social links, trending topics, live scores + match streams, insights, logs and admin accounts.
+
+## Fetch today's news (with pictures)
+
+`action=fetchTodaysNews` (same engine as the 3-hour trigger) returns `{found, inserted, with_pictures,
+articles:[{short_code,title,image_url,…}]}`. Pictures are tried in order — og:image → twitter:image →
+JSON-LD image → biggest page image → feed image — and copied to Drive, so stories keep their picture
+even on sites without og tags (`bzImageCandidates_` in Feed.gs).

@@ -764,6 +764,7 @@ nav{background:var(--primary);color:#fff;position:-webkit-sticky;position:sticky
         <input type="password" id="login-password" placeholder="Enter your password"></div>
     </div>
     <button class="login-btn" onclick="doLogin()"><i class="ti ti-login-2" aria-hidden="true"></i> Sign in</button>
+    <a href="admin.html" style="display:block;text-align:center;margin-top:10px;font-weight:600;color:#2065fe;text-decoration:none">📊 Open Excel Admin Panel →</a>
     <button class="login-btn hidden" id="login-studio" type="button" style="margin-top:10px;background:#0b0d11;border:1px solid #303642" onclick="if(window.__vsOpen)window.__vsOpen();else showToast('Studio is loading, try again.','error')"><i class="ti ti-movie" aria-hidden="true"></i> Open Video Studio</button>
   </div>
   <script>
@@ -2210,6 +2211,10 @@ async function checkAdmin(userId){
   return !!data;
 }
 async function restoreSession(){
+  if(window.BuzaSheets&&BuzaSheets.enabled()&&BuzaSheets.sessionToken()){
+    try{const sr=await BuzaSheets.adminMe();if(sr&&sr.ok){isLoggedIn=true;renderNavLoggedIn();return;}}catch(e){}
+  }
+
   try{
     const {data}=await sb.auth.getSession();
     if(data&&data.session&&await checkAdmin(data.session.user.id)){isLoggedIn=true;renderNavLoggedIn();}
@@ -3519,6 +3524,13 @@ async function doLogin(){
   const pass=document.getElementById('login-password').value;
   const err=document.getElementById('login-error');
   const txt=document.getElementById('login-error-text');
+  if(window.BuzaSheets&&BuzaSheets.enabled()){
+    try{
+      const sr=await BuzaSheets.adminLogin(email,pass);
+      if(sr&&sr.ok){isLoggedIn=true;err.classList.add('hidden');renderNavLoggedIn();await loadPosts();switchMode(document.getElementById('tab-admin'),'admin');showToast('Welcome to Buza Media Excel Admin!','success');return;}
+      if(sr&&sr.error&&!/Invalid email or password/.test(sr.error)){if(txt)txt.textContent=sr.error;err.classList.remove('hidden');return;}
+    }catch(e){/* fall through to the Supabase login below */}
+  }
   try{
     const {data,error}=await sb.auth.signInWithPassword({email,password:pass});
     if(error)throw error;
@@ -3551,6 +3563,7 @@ function renderNavLoggedOut(){ // visitors only ever see the Follow button — a
   updateFollowBtn();
 }
 async function doLogout(){
+  try{if(window.BuzaSheets&&BuzaSheets.enabled())await BuzaSheets.adminLogout();}catch(e){}
   try{await sb.auth.signOut();}catch(e){}
   isLoggedIn=false;
   const psb=document.getElementById('push-social-btn');if(psb)psb.classList.add('hidden');
