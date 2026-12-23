@@ -1621,11 +1621,21 @@ const neonDb={
    A signed-in admin sees the database rows (drafts too) together with the stories that only GitHub has. */
 let GH_ON=true;
 try{if(new URLSearchParams(window.location.search).get('gh')==='0')GH_ON=false;}catch(e){}
-const GH_FILES=new URL('data/site/',document.baseURI).href; // fixed now: opening a story changes the page address
+// The files come with the site itself. A copy hosted elsewhere (Netlify, for example) has none, so it reads them from GitHub Pages.
+const GH_HOME='https://255denisjackson.github.io/255djackson_buza_media.com/data/site/';
+let ghBases=[new URL('data/site/',document.baseURI).href,GH_HOME]; // fixed now: opening a story changes the page address
 async function ghFile(name){ // no-cache = ask "has it changed?" first; an unchanged file is not downloaded again
-  const r=await fetch(GH_FILES+name,{cache:'no-cache'});
-  if(!r.ok)throw new Error('GitHub file '+name+': HTTP '+r.status);
-  return r.json();
+  let last;
+  for(const base of [...new Set(ghBases)]){
+    try{
+      const r=await fetch(base+name,{cache:'no-cache'});
+      if(!r.ok)throw new Error('GitHub file '+name+': HTTP '+r.status);
+      const j=await r.json();
+      ghBases=[...new Set([base,...ghBases])]; // this place works: ask it first from now on
+      return j;
+    }catch(e){last=e;}
+  }
+  throw last;
 }
 function ghArticles(){ // understands the few article questions the public site asks
   const st={select:'*',col:'',val:'',limit:0,one:false};
