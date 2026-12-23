@@ -1409,7 +1409,7 @@ function directText(post,lang){
 async function ensureBodyEn(p){
   if(!p||p.bodyEn!==undefined||!p.titleEn)return;
   try{
-    const {data}=await sb.from('articles').select('body_en').eq('id',p.id).maybeSingle();
+    const {data}=await pub().from('articles').select('body_en').eq('id',p.id).maybeSingle();
     p.bodyEn=(data&&data.body_en)||'';
   }catch(e){p.bodyEn='';}
 }
@@ -1572,6 +1572,48 @@ function dbUse(name){
   dbActive=name;SUPABASE_URL=DB_PROFILES[name].url;SUPABASE_KEY=DB_PROFILES[name].key;
   sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);categoryIdByName={};
 }
+
+/* ---- Neon read adapter ------------------------------------------------------------------------------
+   Visitors read the public site (articles, categories, public settings, views, likes) from the Neon database
+   through a small read-only function. Admin login, uploads and posting still use Supabase (the `sb` client).
+   Add ?neon=0 to the address to go back to Supabase for reading.                                           */
+const NEON_API='https://br-raspy-field-bgzj5dy6-buzaapi.compute.c-9.eu-central-1.aws.neon.tech';
+let NEON_ON=true;
+try{const q=new URLSearchParams(window.location.search).get('neon');if(q==='0'){localStorage.setItem('buza_neon','0');}else if(q==='1'){localStorage.removeItem('buza_neon');}if(localStorage.getItem('buza_neon')==='0')NEON_ON=false;}catch(e){}
+function neonQuery(table){
+  const st={table,select:'*',eq:[],inn:[],order:[],limit:null,one:false};
+  const run=async()=>{
+    try{
+      const u=new URL(NEON_API+'/read');u.searchParams.set('table',st.table);u.searchParams.set('select',st.select);
+      st.eq.forEach(e=>u.searchParams.append('eq',e));st.inn.forEach(e=>u.searchParams.append('in',e));
+      if(st.order.length)u.searchParams.set('order',st.order.join(';'));if(st.limit)u.searchParams.set('limit',st.limit);
+      const r=await fetch(u.toString());const j=await r.json();
+      if(!r.ok||!Array.isArray(j))return {data:null,error:{message:(j&&j.error)||('HTTP '+r.status)}};
+      return {data:st.one?(j[0]||null):j,error:null};
+    }catch(e){return {data:null,error:{message:String(e.message||e)}};}
+  };
+  const b={
+    select(c){st.select=c;return b;},
+    eq(c,v){st.eq.push(c+':'+v);return b;},
+    in(c,a){st.inn.push(c+':'+a.join('|'));return b;},
+    order(c,o){o=o||{};st.order.push(c+'.'+(o.ascending===false?'desc':'asc')+(o.nullsFirst===false?'.nullslast':o.nullsFirst===true?'.nullsfirst':''));return b;},
+    limit(n){st.limit=n;return b;},
+    maybeSingle(){st.one=true;return run();},single(){st.one=true;return run();},
+    then(res,rej){return run().then(res,rej);}
+  };
+  return b;
+}
+const neonDb={
+  from:neonQuery,
+  async rpc(name,args){
+    try{
+      if(name==='record_view'){await fetch(NEON_API+'/view',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:args.p_article_id})});return {data:null,error:null};}
+      if(name==='toggle_like'){const r=await fetch(NEON_API+'/like',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:args.p_article_id,visitor:args.p_visitor_id})});const j=await r.json();if(!r.ok)return {data:null,error:{message:j.error||'like failed'}};return {data:[{liked:j.liked,like_count:j.like_count}],error:null};}
+    }catch(e){return {data:null,error:{message:String(e.message||e)}};}
+    return {data:null,error:{message:'not available'}};
+  }
+};
+const pub=()=>(NEON_ON&&!isLoggedIn)?neonDb:sb;
 function isOurStorage(u){u=String(u||'');return Object.values(DB_PROFILES).some(p=>u.startsWith(p.url));}
 let dbFailedOver=false;
 async function dbFailover(){ // active database could not serve the articles: try the other one once
@@ -1631,7 +1673,7 @@ function recordView(id){
   viewedThisSession.add(id);
   const p=posts.find(x=>x.id===id);if(p)p.views++;
   refreshCardStats(id);
-  sb.rpc('record_view',{p_article_id:id}).then(({error})=>{if(error)console.error('Buza Media: view not recorded.',error);});
+  pub().rpc('record_view',{p_article_id:id}).then(({error})=>{if(error)console.error('Buza Media: view not recorded.',error);});
 }
 function loadFollow(){isFollowing=localStorage.getItem(FOLLOW_KEY)==='1'&&(!('Notification' in window)||Notification.permission==='granted');updateFollowBtn();}
 
@@ -1756,7 +1798,7 @@ function articleToRow(p){
   return row;
 }
 async function loadCategories(){
-  const {data,error}=await sb.from('categories').select('id,name');
+  const {data,error}=await pub().from('categories').select('id,name');
   if(error){console.error('Buza Media: categories failed to load.',error);return;}
   (data||[]).forEach(c=>{categoryIdByName[c.name]=c.id;});
 }
@@ -1771,11 +1813,11 @@ async function loadPosts(manual){
   try{
     if(!posts.length&&!isLoggedIn&&!window.__quickFirstPaint){ // first visit: show the newest stories as soon as they arrive, while the full list keeps loading
       window.__quickFirstPaint=true;
-      sb.from('articles').select(ARTICLE_SELECT)
+      pub().from('articles').select(ARTICLE_SELECT)
         .order('published_at',{ascending:false,nullsFirst:false}).order('created_at',{ascending:false}).limit(20)
         .then(q=>{if(!fullDone&&!q.error&&q.data&&q.data.length){posts=q.data.map(mapArticle);renderPublic(false);}},()=>{});
     }
-    let {data,error}=await sb.from('articles').select(ARTICLE_SELECT)
+    let {data,error}=await pub().from('articles').select(ARTICLE_SELECT)
       .order('published_at',{ascending:false,nullsFirst:false}).order('created_at',{ascending:false}).limit(500);
     fullDone=true;
     if(error)throw error;
@@ -1795,6 +1837,7 @@ async function loadPosts(manual){
     return true;
   }catch(err){
     console.error('Buza Media: could not load articles.',err);
+    if(NEON_ON&&!isLoggedIn){NEON_ON=false;console.warn('Buza Media: Neon read failed, using Supabase.');return loadPosts(manual);}
     if(await dbFailover()){showToast('Switched to the '+DB_PROFILES[dbActive].label+' database.','success');updateDbBox();return loadPosts(manual);}
     if(manual)showToast('Could not load articles: '+(err.message||err),'error');
     return false;
@@ -1803,7 +1846,7 @@ async function loadPosts(manual){
 function updateDbBox(){const e=document.getElementById('db-box-status');if(e)e.textContent='Active now: '+DB_PROFILES[dbActive].label+(dbActive!==DB_DEFAULT?'  (site default is '+DB_PROFILES[DB_DEFAULT].label+')':'');}
 async function loadSocial(){
   updateDbBox();
-  const {data,error}=await sb.from('site_settings').select('value').eq('key','social_links').maybeSingle();
+  const {data,error}=await pub().from('site_settings').select('value').eq('key','social_links').maybeSingle();
   if(!error&&data&&data.value)socialLinks=Object.assign({fb:'',tw:'',ig:'',yt:'',tt:'',wa:''},data.value);
   renderSocialFooter();
 }
@@ -3879,7 +3922,7 @@ async function likePostById(id,forceLike){
   saveLikes();if(id===currentArticleId)renderLikeState();
   refreshCardStats(id);
   try{
-    const call=async()=>{const {data,error}=await sb.rpc('toggle_like',{p_article_id:id,p_visitor_id:vid});if(error)throw error;return Array.isArray(data)?data[0]:data;};
+    const call=async()=>{const {data,error}=await pub().rpc('toggle_like',{p_article_id:id,p_visitor_id:vid});if(error)throw error;return Array.isArray(data)?data[0]:data;};
     let r=await call();
     if(r&&r.liked!==!has)r=await call(); // server already disagreed (e.g. liked on another device) — flip once more
     if(r){
@@ -4025,7 +4068,7 @@ async function toggleFollow(){
   try{
     const perm=await Notification.requestPermission(); // the phone shows its own "Allow notifications?" box
     if(perm!=='granted'){showToast('Notifications are blocked — allow them in your browser/site settings to follow.','error');return;}
-    const {data:kRow}=await sb.from('site_settings').select('value').eq('key','vapid_public_key').maybeSingle();
+    const {data:kRow}=await pub().from('site_settings').select('value').eq('key','vapid_public_key').maybeSingle();
     if(!kRow||!kRow.value)throw new Error('notifications are not set up yet');
     const reg=await navigator.serviceWorker.register('sw.js');
     await navigator.serviceWorker.ready;
@@ -4538,7 +4581,7 @@ async function openDeepLinkedArticle(){
   if(!p){
     try{
       const col=key.length===36?'id':'short_code';
-      const {data}=await sb.from('articles').select(ARTICLE_SELECT).eq(col,key).maybeSingle();
+      const {data}=await pub().from('articles').select(ARTICLE_SELECT).eq(col,key).maybeSingle();
       if(data){p=mapArticle(data);posts.push(p);}
     }catch(e){console.error('Buza Media: deep link lookup failed.',e);}
   }
