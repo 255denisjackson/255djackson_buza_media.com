@@ -5,3 +5,5 @@
 /news-sitemap.xml
 /feed.xml
 node_modules/
+# Generated one-time Sheet import (tools/articles-to-csv.mjs)
+/sheets/articles-import.csv

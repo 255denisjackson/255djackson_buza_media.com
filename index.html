@@ -1306,6 +1306,8 @@ nav{background:var(--primary);color:#fff;position:-webkit-sticky;position:sticky
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="sheets-config.js"></script>
+<script src="sheets-api.js"></script>
 <script>
 const LIKES_KEY='buzamedia_likes_v1';
 const FOLLOW_KEY='buzamedia_follow_v1';
@@ -1554,6 +1556,10 @@ const DB_PROFILES={
   backup:{label:'Backup (new)',url:'https://liingyivheqmuosuxwvd.supabase.co',key:'sb_publishable_jtLwjUFd9GeUInx7c9CkDg_B53KYB4-'}
 };
 const DB_DEFAULT='backup';
+/* New temporary database (2026-12-23): Google Sheet "Buza Media — Database (Excel)" + Apps Script
+   (see sheets-config.js / sheets-api.js / apps-script/). While BUZA_SHEET_API_URL is empty the site
+   uses Supabase above; once set, trending/search/social-poster run on Apps Script. Article lists
+   are served from data/articles/*.json, synced from the Sheet by tools/sync-from-sheet.mjs. */
 const dbOther=n=>n==='primary'?'backup':'primary';
 function dbStored(store,k){try{return store.getItem(k);}catch(e){return null;}}
 function dbChosen(){
@@ -1726,7 +1732,7 @@ function loadLikes(){try{const d=localStorage.getItem(LIKES_KEY);likesStore=d?JS
 function saveLikes(){try{localStorage.setItem(LIKES_KEY,JSON.stringify(likesStore));}catch(e){}}
 const viewedThisSession=new Set();
 function kickSocialPoster(){ // ask the server to design + post the card right away (the 2-minute schedule is the safety net)
-  try{sb.functions.invoke('social-poster',{body:{}}).catch(function(){});}catch(e){}
+  try{window.sheetInvoke('social-poster',{}).catch(function(){});}catch(e){}
 }
 async function pushToSocial(id,btn){ // admin only: send this post to the connected social pages right now
   if(!isLoggedIn||!id)return;
@@ -1734,7 +1740,7 @@ async function pushToSocial(id,btn){ // admin only: send this post to the connec
   if(btn){if(btn.dataset.busy)return;btn.dataset.busy='1';btn.disabled=true;if(label)label.textContent='Posting…';else btn.innerHTML='<i class="ti ti-loader-2" aria-hidden="true"></i>';}
   showToast('Posting to social media… this takes about 20 seconds.','success');
   try{
-    const {data,error}=await sb.functions.invoke('social-poster',{body:{article_id:id}});
+    const {data,error}=await window.sheetInvoke('social-poster',{article_id:id});
     if(error)throw error;
     if(data&&data.results&&data.results.length){
       const ok=data.results.filter(r=>r.status==='published').map(r=>r.platform[0].toUpperCase()+r.platform.slice(1));
@@ -2128,7 +2134,7 @@ async function resolvePhoto(src){
   if(String(src).startsWith('data:'))return uploadDataUrl(src,'article-images','photos');
   if(isOurStorage(src))return src; // already in our storage
   try{ // pasted web link: keep our own copy so the downloaded card includes the picture
-    const {data,error}=await sb.functions.invoke('fetch-trending',{body:{mirror_url:src}});
+    const {data,error}=await window.sheetInvoke('fetch-trending',{mirror_url:src});
     if(!error&&data&&data.url)return data.url;
   }catch(e){console.error('Buza Media: could not copy photo link.',e);}
   return src;
@@ -2144,7 +2150,7 @@ async function searchNews(preset){
   nfSetStatus('Searching the news and collecting pictures… this takes about 10 seconds.');
   document.getElementById('nf-results').innerHTML='';
   try{
-    const {data,error}=await sb.functions.invoke('search-news',{body:{q}});
+    const {data,error}=await window.sheetInvoke('search-news',{q});
     if(error)throw error;
     if(data&&data.error)throw new Error(data.error);
     nfResults=(data&&data.results)||[];nfPicked='';
@@ -2185,7 +2191,7 @@ async function nfUseStory(i){
   nfSetStatus('Translating the story into Swahili…');
   let title=r.title,snip=r.snippet||'';
   try{
-    const {data}=await sb.functions.invoke('search-news',{body:{translate:[r.title,snip]}});
+    const {data}=await window.sheetInvoke('search-news',{translate:[r.title,snip]});
     if(data&&data.translated){title=data.translated[0]||title;snip=data.translated[1]||snip;}
   }catch(e){console.error('Buza Media: translation failed.',e);}
   document.getElementById('p-title').value=title;
@@ -2213,7 +2219,7 @@ async function fetchTrendingNow(){
   if(!isLoggedIn){showToast('Please sign in as admin first.','error');return;}
   showToast('Looking for trending stories…','success');
   try{
-    const {data,error}=await sb.functions.invoke('fetch-trending',{body:{}});
+    const {data,error}=await window.sheetInvoke('fetch-trending',{});
     if(error)throw error;
     await loadPosts(true);
     kickSocialPoster();
