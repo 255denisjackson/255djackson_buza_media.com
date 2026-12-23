@@ -135,6 +135,34 @@ function bzOgImage_(html, base) {
   return '';
 }
 
+/**
+ * Every likely hero-picture URL on a page, best first:
+ * og:image, twitter:image, JSON-LD "image", then the first big <img> in the article.
+ * bzBestImage_/downloadArticle try them in order until one downloads — so stories
+ * keep their pictures even when a site has no og:image.
+ */
+function bzImageCandidates_(html, base) {
+  var out = [], seen = {};
+  function push(u) {
+    try {
+      var abs = new URL(bzDecodeEntities_(String(u || '')).trim(), base);
+      if (abs.protocol !== 'http:' && abs.protocol !== 'https:') return;
+      var key = String(abs.href);
+      if (!seen[key] && !/logo|icon|sprite|avatar|\.svg(\?|$)/i.test(key)) { seen[key] = 1; out.push(key); }
+    } catch (e) { /* skip bad URL */ }
+  }
+  ['og:image', 'og:image:secure_url', 'twitter:image', 'twitter:image:src'].forEach(function (n) { push(bzMetaContent_(html, [n])); });
+  var head = String(html).slice(0, 500000);
+  var ld = head.match(/"image"\s*:\s*\[\s*"([^"]+)"/i) || head.match(/"image"\s*:\s*"([^"]+)"/i);
+  if (ld) push(ld[1]);
+  var imgs = String(html).match(/<img\s[^>]*>/gi) || [];
+  for (var i = 0; i < imgs.length && out.length < 5; i++) {
+    var m = imgs[i].match(/(?:data-src|src)\s*=\s*["']([^"']+)["']/i);
+    if (m) push(m[1]);
+  }
+  return out;
+}
+
 function bzMetaContent_(html, names) {
   var head = String(html).slice(0, 400000);
   var metas = head.match(/<meta\s[^>]*>/gi) || [];
@@ -202,7 +230,7 @@ function bzExtractArticle_(html, finalUrl) {
   var published = bzMetaContent_(html, ['article:published_time', 'date', 'publish_date']);
   return {
     title: title, body: body.trim(), subtitle: desc || body.slice(0, 300),
-    image: bzOgImage_(html, finalUrl), author: author, published: published
+    image: (bzImageCandidates_(html, finalUrl)[0] || ''), author: author, published: published
   };
 }
 

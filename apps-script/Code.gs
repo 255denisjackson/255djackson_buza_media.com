@@ -20,7 +20,8 @@ var SHEET_ID_FALLBACK = '1RmkKLhoLsOVyeiyo2hgVT0tjp7DjuKyTDl51dLhUQmA'; // Buza 
 var PUBLIC_ACTIONS = {
   health: 1, getArticles: 1, getArticle: 1, categories: 1, getSettings: 1,
   searchNews: 1, searchYoutube: 1, liveScores: 1, recordView: 1, toggleLike: 1,
-  savePushSubscription: 1, deletePushSubscription: 1, translateEn: 1, makeJoke: 1, share: 1
+  savePushSubscription: 1, deletePushSubscription: 1, translateEn: 1, makeJoke: 1, share: 1,
+  adminChallenge: 1, adminLogin: 1, setupAdmin: 1, adminMe: 1, adminLogout: 1
 };
 var MAX_NEW_PER_RUN = 80;
 
@@ -32,9 +33,11 @@ function bzProp_(name) {
 function bzSheetId_() { return bzProp_('SHEET_ID') || SHEET_ID_FALLBACK; }
 function bzAdminToken_() { return bzProp_('ADMIN_TOKEN'); }
 function bzIsAdminParam_(p) {
-  var t = String((p && p.token) || '');
+  var t = String((p && (p.token || p.session_token)) || '');
   if (!t) return false;
-  return (bzAdminToken_() && t === bzAdminToken_()) || (bzProp_('CRON_SECRET') && t === bzProp_('CRON_SECRET'));
+  if ((bzAdminToken_() && t === bzAdminToken_()) || (bzProp_('CRON_SECRET') && t === bzProp_('CRON_SECRET'))) return true;
+  // Signed-in admin session from Admin.gs (hashed-password login, 7-day sessions).
+  try { return typeof bzValidSessionToken_ === 'function' && !!bzValidSessionToken_(t); } catch (e) { return false; }
 }
 
 /* ---------------- sheet helpers ---------------- */
@@ -208,8 +211,16 @@ function bzBestImage_(story) {
     if ((u.protocol === 'http:' || u.protocol === 'https:') && !bzIsPrivateHost_(u.hostname)) {
       var page = bzFetchText_(story.link);
       if (page.code >= 200 && page.code < 300) {
-        var og = bzOgImage_(page.text, page.finalUrl || story.link);
-        if (og) { var m = bzMirrorImage_(og); if (m) return m; }
+        // og:image, twitter:image, JSON-LD image, big <img> — try each until one downloads,
+        // so today's stories keep their picture even on sites without og tags.
+        var candidates = bzImageCandidates_(page.text, page.finalUrl || story.link);
+        if (story.image && candidates.indexOf(story.image) < 0) candidates.push(story.image);
+        for (var i = 0; i < candidates.length; i++) {
+          var m = bzMirrorImage_(candidates[i]);
+          if (m) return m;
+        }
+        if (story.image) return { url: story.image, width: null, height: null };
+        if (candidates.length) return { url: candidates[0], width: null, height: null };
       }
     }
   } catch (e) { /* fall back to feed picture */ }
@@ -229,8 +240,9 @@ function bzGetArticles_(p) {
   var rows = t.rows.map(bzStripInternal_);
   if (p.id) rows = rows.filter(function (r) { return String(r.id) === String(p.id); });
   if (p.short_code) rows = rows.filter(function (r) { return String(r.short_code) === String(p.short_code); });
-  if (p.status) rows = rows.filter(function (r) { return String(r.status) === String(p.status); });
-  else if (!p.id && !p.short_code) rows = rows.filter(function (r) { return r.status === 'published'; });
+  if (p.status && p.status !== 'all') rows = rows.filter(function (r) { return String(r.status) === String(p.status); });
+  else if (p.status === 'all') { /* admin list: keep every status */ }
+  else if (!p.status && !p.id && !p.short_code) rows = rows.filter(function (r) { return r.status === 'published'; });
   if (p.category) rows = rows.filter(function (r) { return String(r.category) === String(p.category) || String(r.category_id) === String(p.category); });
   if (p.q) {
     var q = String(p.q).toLowerCase();
@@ -285,7 +297,7 @@ function bzFetchTrending_(opts) {
   var deadline = started + 4 * 60 * 1000; // Apps Script runs max ~6 minutes
   var runId = bzNewId_();
   bzAppendRow_('trending_runs', { id: runId, started_at: bzNowISO_(), finished_at: '', status: 'running', found: 0, inserted: 0, error: '' });
-  var found = 0, inserted = 0, errors = 0, errMsgs = [];
+  var found = 0, inserted = 0, errors = 0, errMsgs = [], newArticles = [];
   try {
     var sources = bzReadTable_('news_sources').rows.filter(function (s) { return s.enabled === true; });
     // Today only (Tanzania time, UTC+3) — same rule as the Supabase function.
@@ -315,7 +327,7 @@ function bzFetchTrending_(opts) {
           var img = opts.skipImages ? null : bzBestImage_(s);
           var w = img ? img.width : null, h = img ? img.height : null;
           var pub = Date.parse(s.published);
-          bzCreateArticle_({
+          var created = bzCreateArticle_({
             title: s.title.slice(0, 300), subtitle: snippet.slice(0, 300),
             body: snippet + '\n\nChanzo: ' + name + ' — ' + s.link,
             category_id: src.category_id, category: bzCategoryName_(src.category_id),
@@ -327,6 +339,7 @@ function bzFetchTrending_(opts) {
             published_at: new Date(isNaN(pub) || pub > Date.now() ? Date.now() : pub).toISOString()
           });
           inserted++;
+          newArticles.push({ short_code: created.short_code, title: created.title, image_url: created.image_url || '', source_name: created.source_name || name, published_at: created.published_at });
         }
         bzUpdateRow_('news_sources', 'id', src.id, { last_fetched_at: bzNowISO_() });
       } catch (e) { errors++; errMsgs.push(String(e && e.message || e).slice(0, 200)); }
@@ -336,7 +349,7 @@ function bzFetchTrending_(opts) {
   bzUpdateRow_('trending_runs', 'id', runId, { finished_at: bzNowISO_(), status: status, found: found, inserted: inserted, error: errMsgs.slice(0, 5).join(' | ') });
   bzReleaseJobLock_('fetch-trending');
   bzLog_(errors ? 'warn' : 'info', 'fetchTrending', 'found=' + found + ' inserted=' + inserted + ' errors=' + errors);
-  return { found: found, inserted: inserted, errors: errors, status: status };
+  return { found: found, inserted: inserted, errors: errors, status: status, with_pictures: newArticles.filter(function (a) { return !!a.image_url; }).length, articles: newArticles };
 }
 
 /* ---------------- search news / YouTube ---------------- */
@@ -591,7 +604,7 @@ function bzDispatch_(p) {
     case 'categories': return { categories: bzReadTable_('categories').rows.map(bzStripInternal_) };
     case 'getSettings': {
       var all = bzReadTable_('site_settings').rows;
-      var onlyPublic = p.all !== '1';
+      var onlyPublic = !(p.all === '1' && bzIsAdminParam_(p));
       var o = {};
       all.forEach(function (r) { if (!onlyPublic || r.is_public === true) { try { o[r.key] = JSON.parse(String(r.value)); } catch (e) { o[r.key] = r.value; } } });
       return { settings: o };
@@ -623,7 +636,17 @@ function bzDispatch_(p) {
       bzUpdateRow_('articles', 'id', lr.id, { like_count: count });
       return { ok: true, liked: liked, like_count: count };
     }
-    case 'fetchTrending': return bzFetchTrending_({});
+    case 'fetchTrending':
+    case 'fetchTodaysNews': return bzFetchTrending_({});
+    case 'adminChallenge': return bzAdminChallenge_(p);
+    case 'adminLogin': return bzAdminLogin_(p);
+    case 'setupAdmin': return bzSetupAdmin_(p);
+    case 'adminMe': { var me = bzValidSessionToken_(p.session_token || p.token); return me ? { ok: true, admin: bzPublicAdmin_(me) } : { error: 'Not signed in.' }; }
+    case 'adminLogout': return { ok: true, logged_out: bzRevokeSession_(p.session_token || p.token) };
+    case 'listAdmins': return bzListAdmins_();
+    case 'createAdmin': return bzCreateAdmin_(p);
+    case 'updateAdmin': return bzUpdateAdmin_(p);
+    case 'deleteAdmin': return bzDeleteAdmin_(p);
     case 'mirrorImage': return { result: bzMirrorImage_(p.mirror_url || p.url) };
     case 'searchNews': return bzSearchNews_(p.q || p.query);
     case 'searchYoutube': return bzSearchYoutube_(p.q || p.query);
@@ -693,6 +716,7 @@ function onOpen() {
     .addItem('Post due videos/articles now', 'bzMenuAutoPost_')
     .addItem('Health check', 'bzMenuHealth_')
     .addSeparator()
+    .addItem('Create / reset admin…', 'bzMenuCreateAdmin_')
     .addItem('Install auto triggers (3h / 5min)', 'bzMenuTriggers_')
     .addItem('Create missing tabs', 'bzMenuSetupTabs_')
     .addToUi();
@@ -723,7 +747,8 @@ function bzSetupTabs_() {
     site_settings: ['key', 'value', 'is_public', 'updated_at'],
     trending_runs: ['id', 'started_at', 'finished_at', 'status', 'found', 'inserted', 'error'],
     job_locks: ['name', 'locked_until'],
-    admins: ['user_id', 'email', 'label', 'created_at'],
+    admins: ['user_id', 'email', 'label', 'created_at', 'password_hash', 'salt', 'role', 'active', 'last_login_at', 'failed_logins', 'locked_until'],
+    admin_sessions: ['token', 'admin_user_id', 'email', 'created_at', 'expires_at', 'last_seen_at'],
     app_secrets: ['name', 'note'],
     social_accounts: ['platform', 'account_ref', 'display_handle', 'collaborator_username', 'enabled', 'updated_at'],
     social_credentials: ['platform', 'access_token', 'token_expires_at', 'updated_at'],

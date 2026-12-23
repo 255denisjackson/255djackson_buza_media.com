@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="sw">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Buza Media — Excel Admin</title>
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="favicon.ico">
+<style>
+:root{--blue:#2065fe;--dark:#1a1a2e;--bg:#f4f6fb;--card:#fff;--muted:#667085;--line:#e3e8f2;--red:#d92d20;--green:#12805c}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:#1a1a1e}
+header{background:var(--dark);color:#fff;padding:.9rem 1.2rem;display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
+header .logo{font-weight:800;font-size:1.15rem}header .logo span{color:#5a8cff}
+header .sp{flex:1}
+.btn{display:inline-block;background:var(--blue);color:#fff;border:none;font-weight:600;padding:.6rem 1rem;border-radius:9px;cursor:pointer;font-size:.88rem;text-decoration:none}
+.btn:hover{background:#1a55d6}.btn:disabled{opacity:.55;cursor:wait}
+.btn.sec{background:#fff;color:var(--blue);border:1.5px solid var(--blue)}
+.btn.danger{background:var(--red)}.btn.small{padding:.35rem .6rem;font-size:.8rem;border-radius:7px}
+main{max-width:1080px;margin:0 auto;padding:1.2rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:1.1rem 1.2rem;margin-bottom:1rem}
+h1{font-size:1.5rem;margin:.2rem 0 .4rem}h2{font-size:1.1rem;margin:.1rem 0 .7rem}
+.muted{color:var(--muted);font-size:.88rem}
+input,select,textarea{width:100%;padding:.6rem .7rem;border:1px solid var(--line);border-radius:9px;font:inherit;font-size:.92rem;background:#fff}
+label{display:block;font-size:.82rem;font-weight:600;margin:.7rem 0 .25rem}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:.8rem}@media(max-width:700px){.row{grid-template-columns:1fr}}
+.err{background:#fef2f2;color:#b42318;border:1px solid #fecaca;border-radius:9px;padding:.6rem .8rem;font-size:.88rem;margin:.7rem 0}
+.ok{background:#ecfdf5;color:#067647;border:1px solid #a6f4c5;border-radius:9px;padding:.6rem .8rem;font-size:.88rem;margin:.7rem 0}
+.hidden{display:none!important}
+nav.tabs{display:flex;gap:.4rem;flex-wrap:wrap;margin-bottom:1rem}
+nav.tabs button{background:#fff;border:1px solid var(--line);border-radius:999px;padding:.45rem .9rem;font-weight:600;cursor:pointer;font-size:.86rem}
+nav.tabs button.on{background:var(--dark);color:#fff;border-color:var(--dark)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:.9rem}
+.news{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.news img{width:100%;height:150px;object-fit:cover;display:block;background:#ddd}
+.news .b{padding:.7rem .8rem}.news h3{margin:0 0 .3rem;font-size:.98rem;line-height:1.35}
+table{width:100%;border-collapse:collapse;font-size:.88rem}th,td{padding:.5rem .45rem;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+td img{width:64px;height:44px;object-fit:cover;border-radius:6px;background:#ddd}
+.chip{display:inline-block;background:#eef2ff;color:#3538cd;font-size:.72rem;font-weight:700;padding:2px 8px;border-radius:999px}
+.chip.g{background:#ecfdf5;color:#067647}.chip.r{background:#fef2f2;color:#b42318}
+.actions{display:flex;gap:.3rem;flex-wrap:wrap}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.8rem;margin-bottom:1rem}
+.stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:.9rem 1rem}
+.stat b{font-size:1.5rem;display:block}
+details{margin-top:1rem}summary{cursor:pointer;font-weight:600;color:var(--blue)}
+.login-wrap{max-width:400px;margin:4rem auto 0}
+.chk{display:flex;align-items:center;gap:.5rem;font-weight:500}.chk input{width:auto}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">BUZA<span>MEDIA</span> <span style="font-size:.75rem;color:#b8c7e8">Excel Admin</span></div>
+  <div class="sp"></div>
+  <a class="btn sec small" href="./">← Website</a>
+  <span id="who" class="muted" style="color:#cdd9f5"></span>
+  <button class="btn small hidden" id="btn-logout">Log out</button>
+</header>
+
+<!-- LOGIN -->
+<div id="login-view" class="login-wrap">
+  <div class="card">
+    <h1>Admin login</h1>
+    <p class="muted">Sign in with your Excel-database admin email &amp; password. Your password is hashed — it never travels in plain text.</p>
+    <div id="login-err" class="err hidden"></div>
+    <div id="login-ok" class="ok hidden"></div>
+    <label>Email</label><input id="li-email" type="email" autocomplete="username" placeholder="admin email">
+    <label>Password</label><input id="li-pass" type="password" autocomplete="current-password" placeholder="Enter your password">
+    <div style="height:.8rem"></div>
+    <button class="btn" id="btn-login" style="width:100%">Sign in</button>
+    <details>
+      <summary>First time? Create the first admin</summary>
+      <p class="muted">Works while no admin exists yet. Later admins need the ADMIN_TOKEN (Script Property) — or use the Sheet menu <b>Buza Media → Create / reset admin…</b></p>
+      <label>New admin email</label><input id="su-email" type="email">
+      <label>New password (8+ characters)</label><input id="su-pass" type="password">
+      <label>ADMIN_TOKEN <span class="muted">(only if admins already exist)</span></label><input id="su-token" type="password">
+      <div style="height:.6rem"></div>
+      <button class="btn sec" id="btn-setup">Create admin &amp; sign in</button>
+    </details>
+  </div>
+  <p class="muted" id="cfg-warn" style="text-align:center"></p>
+</div>
+
+<!-- PANEL -->
+<main id="panel" class="hidden">
+  <div class="stats" id="stats"></div>
+  <nav class="tabs" id="tabs">
+    <button data-t="today" class="on">Today's news</button>
+    <button data-t="compose">Compose post</button>
+    <button data-t="posts">All posts</button>
+    <button data-t="search">Search news</button>
+    <button data-t="autopost">Auto-post &amp; queues</button>
+    <button data-t="settings">Settings</button>
+    <button data-t="sports">Sports streams</button>
+    <button data-t="admins">Admins</button>
+    <button data-t="logs">Logs</button>
+  </nav>
+  <div id="msg"></div>
+
+  <section data-p="today">
+    <div class="card">
+      <h2>Fetch today's news — with pictures 📸</h2>
+      <p class="muted">Pulls today's stories from all enabled news sources (BBC, Global Publishers, Soka La Bongo, Simba/Yanga searches…), copies each story's best picture, and publishes them. The 3-hour automatic trigger does the same thing by itself.</p>
+      <div class="actions">
+        <button class="btn" id="btn-fetch">Fetch today's news</button>
+        <button class="btn sec" id="btn-research">Auto-research trending topics</button>
+        <button class="btn sec" id="btn-refresh-today">Show today's posts in Sheet</button>
+      </div>
+      <div id="fetch-out" style="margin-top:1rem"></div>
+    </div>
+    <div class="card"><h2>Download one article by URL</h2>
+      <div class="row">
+        <div><label>Article URL</label><input id="dl-url" placeholder="https://…"></div>
+        <div><label>Category</label><select id="dl-cat"></select></div>
+      </div>
+      <label class="chk"><input type="checkbox" id="dl-social"> Also queue it for Facebook/Instagram auto-post</label>
+      <div style="height:.6rem"></div><button class="btn" id="btn-download">Download &amp; publish</button>
+    </div>
+  </section>
+
+  <section data-p="compose" class="hidden">
+    <div class="card">
+      <h2 id="compose-title">Compose new post</h2>
+      <label>Title *</label><input id="f-title">
+      <label>Subtitle / excerpt</label><input id="f-sub">
+      <label>Body (paragraphs separated by blank lines)</label><textarea id="f-body" rows="9"></textarea>
+      <div class="row">
+        <div><label>Category</label><select id="f-cat"></select></div>
+        <div><label>Status</label><select id="f-status"><option value="published">Published</option><option value="draft">Draft</option></select></div>
+      </div>
+      <label>Picture URL (og:image of the story is copied automatically on download)</label><input id="f-img" placeholder="https://…">
+      <label class="chk"><input type="checkbox" id="f-breaking"> Breaking news</label>
+      <label class="chk"><input type="checkbox" id="f-featured"> Featured</label>
+      <div style="height:.7rem"></div>
+      <div class="actions"><button class="btn" id="btn-save">Publish post</button><button class="btn sec" id="btn-clear">Clear</button></div>
+    </div>
+  </section>
+
+  <section data-p="posts" class="hidden">
+    <div class="card">
+      <h2>All posts</h2>
+      <div class="row">
+        <div><label>Search</label><input id="ps-q" placeholder="Search title or text…"></div>
+        <div><label>Status</label><select id="ps-status"><option value="all">All</option><option value="published">Published</option><option value="draft">Drafts</option></select></div>
+      </div>
+      <div style="overflow-x:auto;margin-top:.8rem"><table id="posts-table"></table></div>
+      <div class="actions" style="margin-top:.7rem"><button class="btn sec small" id="ps-prev">← Prev</button><span id="ps-page" class="muted"></span><button class="btn sec small" id="ps-next">Next →</button></div>
+    </div>
+  </section>
+
+  <section data-p="search" class="hidden">
+    <div class="card">
+      <h2>Search the news (Google + Bing News)</h2>
+      <div class="row"><div><label>Topic</label><input id="sn-q" placeholder="e.g. Simba SC, Diamond Platnumz, Tanzania"></div>
+      <div style="display:flex;align-items:flex-end"><button class="btn" id="btn-search">Search</button></div></div>
+      <div id="sn-out" class="grid" style="margin-top:1rem"></div>
+    </div>
+  </section>
+
+  <section data-p="autopost" class="hidden">
+    <div class="card">
+      <h2>Auto-post trending news</h2>
+      <p class="muted">When ON, new articles are posted to Facebook/Instagram automatically (the same switch as the main site's Admin).</p>
+      <div class="actions"><button class="btn" id="btn-autopost-toggle">…</button>
+      <button class="btn sec" id="btn-post-due">Post due articles now</button>
+      <button class="btn sec" id="btn-post-videos">Post due videos now</button></div>
+    </div>
+    <div class="card"><h2>Video queue</h2><div id="q-video"></div></div>
+    <div class="card"><h2>YouTube queue</h2><div id="q-yt"></div></div>
+    <div class="card"><h2>Auto-post queue</h2><div id="q-social"></div></div>
+    <div class="card"><h2>TikTok posts</h2><div id="q-tiktok"></div></div>
+  </section>
+
+  <section data-p="settings" class="hidden">
+    <div class="card"><h2>Social media links</h2>
+      <div class="row">
+        <div><label>Facebook</label><input id="sl-fb"></div><div><label>Instagram</label><input id="sl-ig"></div>
+        <div><label>TikTok</label><input id="sl-tt"></div><div><label>YouTube</label><input id="sl-yt"></div>
+        <div><label>X / Twitter</label><input id="sl-tw"></div><div><label>WhatsApp</label><input id="sl-wa"></div>
+      </div>
+      <div style="height:.7rem"></div><button class="btn" id="btn-links">Save links</button>
+    </div>
+    <div class="card"><h2>Trending search topics (JSON list)</h2>
+      <textarea id="set-queries" rows="3"></textarea>
+      <div style="height:.7rem"></div><button class="btn" id="btn-queries">Save topics</button>
+    </div>
+  </section>
+
+  <section data-p="sports" class="hidden">
+    <div class="card"><h2>Live scores</h2><button class="btn sec" id="btn-scores">Load scores</button><div id="scores" style="margin-top:.8rem"></div></div>
+    <div class="card"><h2>Match stream links</h2>
+      <div class="row"><div><label>Match ID</label><input id="ms-id"></div><div><label>Stream URL</label><input id="ms-url"></div></div>
+      <label>Note</label><input id="ms-note">
+      <div style="height:.6rem"></div><button class="btn" id="btn-ms">Save stream link</button>
+      <div id="ms-list" style="margin-top:1rem"></div>
+    </div>
+  </section>
+
+  <section data-p="admins" class="hidden">
+    <div class="card"><h2>Admin accounts</h2><div id="admins-list"></div></div>
+    <div class="card"><h2>Create admin</h2>
+      <div class="row"><div><label>Email</label><input id="na-email" type="email"></div><div><label>Password</label><input id="na-pass" type="password"></div></div>
+      <div class="row"><div><label>Label</label><input id="na-label"></div><div><label>Role</label><select id="na-role"><option>admin</option><option>superadmin</option></select></div></div>
+      <div style="height:.6rem"></div><button class="btn" id="btn-na">Create admin</button>
+      <p class="muted">Only superadmins (or the ADMIN_TOKEN) can create/remove admins.</p>
+    </div>
+  </section>
+
+  <section data-p="logs" class="hidden">
+    <div class="card"><h2>Recent background runs</h2><div id="logs-list"></div></div>
+    <div class="card"><h2>Trending runs</h2><div id="runs-list"></div></div>
+  </section>
+</main>
+
+<script src="sheets-config.js"></script>
+<script src="sheets-api.js"></script>
+<script>
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id)};
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function msg(t,ok){var m=$('msg');m.innerHTML='<div class="'+(ok?'ok':'err')+'">'+esc(t)+'</div>';window.scrollTo(0,0)}
+function busy(btn,on){if(btn){btn.disabled=on}}
+var B=window.BuzaSheets;
+if(!B || !B.enabled()){ $('cfg-warn').innerHTML='⚠️ Sheet backend not configured yet: deploy the Apps Script Web App and paste its URL into <code>sheets-config.js</code> (see apps-script/README.md).'; }
+var categories=[], editingId=null, page=0, PER=20, me=null;
+
+function showPanel(admin){
+  me=admin;
+  $('login-view').classList.add('hidden'); $('panel').classList.remove('hidden'); $('btn-logout').classList.remove('hidden');
+  $('who').textContent=admin?((admin.label||admin.email)+' · '+(admin.role||'')):'Admin';
+  loadCats().then(function(){ loadStats(); loadPosts(); loadSettings(); loadQueues(); loadAdmins(); loadLogs(); loadStreams(); });
+}
+function showLogin(){ $('panel').classList.add('hidden'); $('login-view').classList.remove('hidden'); $('btn-logout').classList.add('hidden'); $('who').textContent=''; }
+
+$('btn-login').onclick=function(){
+  var e=$('li-email').value.trim(), p=$('li-pass').value, err=$('login-err');
+  err.classList.add('hidden'); busy($('btn-login'),true);
+  B.adminLogin(e,p).then(function(r){
+    busy($('btn-login'),false);
+    if(r && r.ok){ showPanel(r.admin); msg('Welcome, '+(r.admin.label||r.admin.email)+'! You are signed in to the Excel admin.',true); }
+    else { err.textContent=(r&&r.error)||'Invalid email or password.'; err.classList.remove('hidden'); }
+  }).catch(function(x){ busy($('btn-login'),false); err.textContent='Could not reach the server: '+x.message; err.classList.remove('hidden'); });
+};
+$('li-pass').addEventListener('keydown',function(e){ if(e.key==='Enter') $('btn-login').click(); });
+$('btn-setup').onclick=function(){
+  var err=$('login-err'), ok=$('login-ok'); err.classList.add('hidden'); ok.classList.add('hidden'); busy($('btn-setup'),true);
+  B.setupAdmin($('su-email').value.trim(), $('su-pass').value, '', $('su-token').value.trim()||undefined).then(function(r){
+    busy($('btn-setup'),false);
+    if(r && r.ok){ showPanel(r.created); msg('First admin created. Welcome! Tip: you can also create/reset admins from the Sheet menu (Buza Media → Create / reset admin…).',true); }
+    else { err.textContent=(r&&r.error)||'Could not create admin.'; err.classList.remove('hidden'); }
+  }).catch(function(x){ busy($('btn-setup'),false); err.textContent=x.message; err.classList.remove('hidden'); });
+};
+$('btn-logout').onclick=function(){ B.adminLogout().finally(showLogin); };
+
+document.querySelectorAll('#tabs button').forEach(function(b){
+  b.onclick=function(){
+    document.querySelectorAll('#tabs button').forEach(function(x){x.classList.remove('on')}); b.classList.add('on');
+    document.querySelectorAll('[data-p]').forEach(function(s){ s.classList.toggle('hidden', s.getAttribute('data-p')!==b.getAttribute('data-t')); });
+  };
+});
+
+function loadCats(){
+  return B.categories().then(function(r){
+    categories=r.categories||[];
+    var opts=categories.map(function(c){return '<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>'}).join('');
+    $('f-cat').innerHTML=opts; $('dl-cat').innerHTML=opts;
+  }).catch(function(){});
+}
+function loadStats(){
+  B.health().then(function(h){
+    if(!h.counts) return;
+    $('stats').innerHTML=[['Articles in Sheet',h.counts.articles],['Published',h.counts.published],['News sources',h.counts.news_sources],['Video queue',h.counts.video_queue],['Downloads queued',h.counts.download_queue]]
+      .map(function(x){return '<div class="stat"><b>'+x[1]+'</b><span class="muted">'+esc(x[0])+'</span></div>'}).join('');
+  }).catch(function(){});
+}
+
+/* ---- Today's news ---- */
+function newsGrid(list){
+  return '<div class="grid">'+list.map(function(a){
+    return '<div class="news">'+(a.image_url?'<img src="'+esc(a.image_url)+'" alt="" loading="lazy">':'')+
+      '<div class="b"><h3>'+esc(a.title)+'</h3><span class="chip">'+esc(a.source_name||'')+'</span> <span class="muted">'+esc(String(a.published_at||'').slice(0,16).replace('T',' '))+'</span>'+
+      (a.image_url?'<div><span class="chip g">📸 picture</span></div>':'<div><span class="chip r">no picture</span></div>')+'</div></div>';
+  }).join('')+'</div>';
+}
+$('btn-fetch').onclick=function(){
+  busy($('btn-fetch'),true); $('fetch-out').innerHTML='<p class="muted">Fetching today\'s stories and copying their pictures… this can take a minute.</p>';
+  B.fetchTodaysNews().then(function(r){
+    busy($('btn-fetch'),false);
+    if(r.error){ $('fetch-out').innerHTML='<div class="err">'+esc(r.error)+'</div>'; return; }
+    var arts=r.articles||[];
+    $('fetch-out').innerHTML='<div class="ok">Found '+r.found+' · Added '+r.inserted+' new · With pictures: '+r.with_pictures+'</div>'+(arts.length?newsGrid(arts):'<p class="muted">No brand-new stories this time (they may already be in the Sheet). Press “Show today\'s posts” below.</p>');
+    loadStats(); loadPosts();
+  }).catch(function(x){ busy($('btn-fetch'),false); $('fetch-out').innerHTML='<div class="err">'+esc(x.message)+'</div>'; });
+};
+$('btn-research').onclick=function(){
+  busy($('btn-research'),true); msg('Auto-researching trending topics…');
+  B.autoResearchTrending().then(function(r){ busy($('btn-research'),false); msg('Queued '+r.queued+' trending stories, downloaded '+r.downloaded+(r.failed?', '+r.failed+' failed.':'.'),true); loadPosts(); }).catch(function(x){ busy($('btn-research'),false); msg(x.message); });
+};
+$('btn-refresh-today').onclick=function(){
+  B.getArticles({limit:50}).then(function(r){
+    var today=String(new Date().toISOString()).slice(0,10);
+    var list=(r.articles||[]).filter(function(a){return String(a.published_at||'').slice(0,10)===today || !a.published_at;});
+    $('fetch-out').innerHTML='<h3 style="margin:.4rem 0">In the Sheet now (newest first)</h3>'+newsGrid((r.articles||[]).slice(0,12));
+  }).catch(function(x){ msg(x.message); });
+};
+$('btn-download').onclick=function(){
+  var url=$('dl-url').value.trim(); if(!url){ msg('Paste an article URL first.'); return; }
+  busy($('btn-download'),true);
+  B.downloadArticle(url,{category_id:$('dl-cat').value, auto_post:$('dl-social').checked}).then(function(r){
+    busy($('btn-download'),false);
+    if(r.error){ msg(r.error); return; }
+    msg(r.skipped?('Already in the Sheet: '+(r.article&&r.article.title||'')):(('Downloaded & published: '+(r.article&&r.article.title||''))),true);
+    loadPosts(); loadStats();
+  }).catch(function(x){ busy($('btn-download'),false); msg(x.message); });
+};
+
+/* ---- Compose ---- */
+function clearForm(){ editingId=null; $('compose-title').textContent='Compose new post'; ['f-title','f-sub','f-body','f-img'].forEach(function(i){$(i).value=''}); $('f-breaking').checked=false; $('f-featured').checked=false; $('f-status').value='published'; }
+$('btn-clear').onclick=clearForm;
+$('btn-save').onclick=function(){
+  var body=$('f-body').value.trim(); if(!$('f-title').value.trim()){ msg('Title is required.'); return; }
+  var obj={ title:$('f-title').value.trim(), subtitle:$('f-sub').value.trim(), body:body, category_id:$('f-cat').value,
+    status:$('f-status').value, is_breaking:$('f-breaking').checked, is_featured:$('f-featured').checked, image_url:$('f-img').value.trim(), language:'sw' };
+  busy($('btn-save'),true);
+  var done=function(r){ busy($('btn-save'),false); if(r.error){msg(r.error);return;} msg(editingId?'Post updated.':'Post published to the Sheet.',true); clearForm(); page=0; loadPosts(); loadStats(); document.querySelector('[data-t="posts"]').click(); };
+  if(editingId) B.updateArticle(editingId,obj).then(done).catch(function(x){busy($('btn-save'),false);msg(x.message)});
+  else B.createArticle(obj).then(done).catch(function(x){busy($('btn-save'),false);msg(x.message)});
+};
+
+/* ---- All posts ---- */
+function loadPosts(){
+  var p={limit:PER, offset:page*PER, status:$('ps-status')?$('ps-status').value:'all', q:$('ps-q').value.trim()||undefined};
+  return B.getArticles(p).then(function(r){
+    var rows=r.articles||[];
+    $('ps-page').textContent='Page '+(page+1)+' · '+r.total+' posts';
+    $('posts-table').innerHTML='<tr><th></th><th>Post</th><th>Views/likes</th><th>Actions</th></tr>'+rows.map(function(a){
+      return '<tr><td>'+(a.image_url?'<img src="'+esc(a.image_url)+'" alt="">':'')+'</td><td><b>'+esc(a.title)+'</b><br><span class="chip">'+esc(a.category||'')+'</span> '+
+        '<span class="chip '+(a.status==='published'?'g':'r')+'">'+esc(a.status)+'</span>'+(a.is_breaking?' <span class="chip r">BREAKING</span>':'')+(a.is_featured?' <span class="chip">⭐ featured</span>':'')+
+        '<br><span class="muted">'+esc(String(a.published_at||a.created_at||'').slice(0,16).replace('T',' '))+' · '+esc(a.source_name||'')+'</span></td>'+
+        '<td>'+(a.view_count||0)+' / '+(a.like_count||0)+'</td><td><div class="actions">'+
+        '<button class="btn sec small" data-act="edit" data-id="'+esc(a.id)+'">Edit</button>'+
+        '<button class="btn sec small" data-act="feature" data-id="'+esc(a.id)+'">'+(a.is_featured?'Unfeature':'Feature')+'</button>'+
+        '<button class="btn sec small" data-act="status" data-id="'+esc(a.id)+'">'+(a.status==='published'?'To draft':'Publish')+'</button>'+
+        '<button class="btn sec small" data-act="social" data-id="'+esc(a.id)+'">Post to social</button>'+
+        '<button class="btn danger small" data-act="delete" data-id="'+esc(a.id)+'">Delete</button></div></td></tr>';
+    }).join('');
+    $('posts-table').querySelectorAll('button[data-act]').forEach(function(b){ b.onclick=function(){ postAction(b.getAttribute('data-act'), b.getAttribute('data-id')); }; });
+  }).catch(function(x){ msg(x.message); });
+}
+function postById(id){ return B.getArticle(id).then(function(r){ return r.article; }); }
+function postAction(act,id){
+  if(act==='edit'){ postById(id).then(function(a){ if(!a) return; editingId=a.id; $('compose-title').textContent='Edit post'; $('f-title').value=a.title||''; $('f-sub').value=a.subtitle||''; $('f-body').value=a.body||''; $('f-img').value=a.image_url||''; $('f-status').value=a.status||'published'; $('f-breaking').checked=!!a.is_breaking; $('f-featured').checked=!!a.is_featured; if(a.category_id) $('f-cat').value=String(a.category_id); document.querySelector('[data-t="compose"]').click(); window.scrollTo(0,0); }); return; }
+  if(act==='delete' && !confirm('Delete this post from the Sheet?')) return;
+  var run;
+  if(act==='feature') run=postById(id).then(function(a){ return B.updateArticle(id,{is_featured:!a.is_featured}); });
+  else if(act==='status') run=postById(id).then(function(a){ return B.updateArticle(id,{status:a.status==='published'?'draft':'published'}); });
+  else if(act==='social') run=B.socialPoster(id);
+  else run=B.deleteArticle(id);
+  run.then(function(r){ if(r && r.error) msg(r.error); else { msg('Done.',true); loadPosts(); } }).catch(function(x){ msg(x.message); });
+}
+$('ps-q').addEventListener('input',function(){ page=0; loadPosts(); });
+$('ps-status').onchange=function(){ page=0; loadPosts(); };
+$('ps-prev').onclick=function(){ if(page>0){page--; loadPosts();} };
+$('ps-next').onclick=function(){ page++; loadPosts(); };
+
+/* ---- Search news ---- */
+$('btn-search').onclick=function(){
+  var q=$('sn-q').value.trim(); if(!q) return;
+  $('sn-out').innerHTML='<p class="muted">Searching…</p>'; busy($('btn-search'),true);
+  B.searchNews(q).then(function(r){
+    busy($('btn-search'),false);
+    var list=r.results||[];
+    $('sn-out').innerHTML=list.length?('<div class="grid">'+list.map(function(s,i){
+      return '<div class="news">'+(s.image?'<img src="'+esc(s.image)+'" alt="" loading="lazy">':'')+'<div class="b"><h3>'+esc(s.title)+'</h3><span class="chip">'+esc(s.source||'')+'</span><p class="muted">'+esc(s.snippet||'')+'</p><button class="btn small" data-dl="'+i+'">Download with picture</button></div></div>';
+    }).join('')+'</div>'):'<p class="muted">No results.</p>';
+    $('sn-out').querySelectorAll('[data-dl]').forEach(function(b){ b.onclick=function(){ var s=list[Number(b.getAttribute('data-dl'))]; busy(b,true); B.downloadArticle(s.url,{}).then(function(x){ busy(b,false); msg(x.error||('Downloaded: '+((x.article&&x.article.title)||s.title)),!x.error); loadPosts(); }).catch(function(e){busy(b,false);msg(e.message)}); }; });
+  }).catch(function(x){ busy($('btn-search'),false); $('sn-out').innerHTML='<div class="err">'+esc(x.message)+'</div>'; });
+};
+
+/* ---- Auto-post & queues ---- */
+function loadSettings(){
+  B.getSettingsAll().then(function(r){
+    var s=r.settings||{};
+    $('btn-autopost-toggle').textContent=s.social_auto_paused?'▶ Resume auto-posting':'⏸ Pause auto-posting';
+    var L=s.social_links||{};
+    $('sl-fb').value=L.fb||''; $('sl-ig').value=L.ig||''; $('sl-tt').value=L.tt||''; $('sl-yt').value=L.yt||''; $('sl-tw').value=L.tw||''; $('sl-wa').value=L.wa||'';
+    if(s.trending_queries) $('set-queries').value=JSON.stringify(s.trending_queries);
+  }).catch(function(){});
+}
+$('btn-autopost-toggle').onclick=function(){
+  B.getSettingsAll().then(function(r){
+    var cur=(r.settings||{}).social_auto_paused===true;
+    return B.setSetting('social_auto_paused',!cur,false).then(function(){ msg(cur?'Auto-posting resumed.':'Auto-posting paused.',true); loadSettings(); });
+  }).catch(function(x){ msg(x.message); });
+};
+$('btn-post-due').onclick=function(){ busy($('btn-post-due'),true); B.autoPostDue().then(function(r){ busy($('btn-post-due'),false); msg('Processed: '+JSON.stringify(r.processed||r),true); loadQueues(); }).catch(function(x){busy($('btn-post-due'),false);msg(x.message)}); };
+$('btn-post-videos').onclick=function(){ busy($('btn-post-videos'),true); B.videoQueuePoster({}).then(function(r){ busy($('btn-post-videos'),false); msg('Video queue run done.',true); loadQueues(); }).catch(function(x){busy($('btn-post-videos'),false);msg(x.message)}); };
+$('btn-links').onclick=function(){
+  var links={fb:$('sl-fb').value.trim(),ig:$('sl-ig').value.trim(),tt:$('sl-tt').value.trim(),yt:$('sl-yt').value.trim(),tw:$('sl-tw').value.trim(),wa:$('sl-wa').value.trim()};
+  B.setSetting('social_links',links,true).then(function(r){ msg(r.error||'Social links saved.',!r.error); }).catch(function(x){msg(x.message)});
+};
+$('btn-queries').onclick=function(){
+  try{ var v=JSON.parse($('set-queries').value); }catch(e){ msg('Topics must be a JSON list like ["Simba SC","Yanga SC"].'); return; }
+  B.setSetting('trending_queries',v,false).then(function(r){ msg(r.error||'Trending topics saved.',!r.error); }).catch(function(x){msg(x.message)});
+};
+function miniTable(elId, rows, cols){
+  var list=(rows||[]).slice(-15).reverse();
+  $(elId).innerHTML=list.length?('<table><tr>'+cols.map(function(c){return '<th>'+esc(c)+'</th>'}).join('')+'</tr>'+list.map(function(r){
+    return '<tr>'+cols.map(function(c){ var k=c.toLowerCase().replace(' ','_'); return '<td>'+esc(r[k]||'')+'</td>'; }).join('')+'</tr>';
+  }).join('')+'</table>'):'<p class="muted">Nothing here yet.</p>';
+}
+function loadQueues(){
+  B.listRows('video_queue').then(function(r){ miniTable('q-video',r.rows,['status','platform','scheduled_at','caption']); }).catch(function(){});
+  B.listRows('yt_queue').then(function(r){ miniTable('q-yt',r.rows,['status','title','scheduled_at']); }).catch(function(){});
+  B.listRows('auto_post_queue').then(function(r){ miniTable('q-social',r.rows,['status','platform','article_id','posted_at']); }).catch(function(){});
+  B.listRows('tiktok_posts').then(function(r){ miniTable('q-tiktok',r.rows,['status','title','created_at']); }).catch(function(){});
+}
+
+/* ---- Sports ---- */
+$('btn-scores').onclick=function(){
+  $('scores').innerHTML='<p class="muted">Loading…</p>';
+  B.liveScores().then(function(r){
+    var m=r.matches||[];
+    $('scores').innerHTML=m.length?('<table><tr><th>League</th><th>Match</th><th>Score</th><th>Status</th></tr>'+m.map(function(x){return '<tr><td>'+esc(x.league)+'</td><td>'+esc(x.home)+' vs '+esc(x.away)+'</td><td><b>'+esc(x.homeScore)+' - '+esc(x.awayScore)+'</b></td><td>'+esc(x.status||x.minute||'')+'</td></tr>'}).join('')+'</table>'):'<p class="muted">No matches right now.</p>';
+  }).catch(function(x){ $('scores').innerHTML='<div class="err">'+esc(x.message)+'</div>'; });
+};
+function loadStreams(){
+  B.listRows('match_streams').then(function(r){
+    var rows=r.rows||[];
+    $('ms-list').innerHTML=rows.length?('<table><tr><th>Match</th><th>URL</th><th></th></tr>'+rows.map(function(x){return '<tr><td>'+esc(x.match_id)+'</td><td><a href="'+esc(x.url)+'" target="_blank" rel="noopener">'+esc(x.url)+'</a></td><td><button class="btn danger small" data-msdel="'+esc(x.match_id)+'">Delete</button></td></tr>'}).join('')+'</table>'):'<p class="muted">No stream links yet.</p>';
+    $('ms-list').querySelectorAll('[data-msdel]').forEach(function(b){ b.onclick=function(){ B.deleteRow('match_streams','match_id',b.getAttribute('data-msdel')).then(function(){ loadStreams(); }); }; });
+  }).catch(function(){});
+}
+$('btn-ms').onclick=function(){
+  if(!$('ms-id').value.trim()||!$('ms-url').value.trim()){ msg('Match ID and URL are required.'); return; }
+  B.upsertRow('match_streams','match_id',$('ms-id').value.trim(),{match_id:$('ms-id').value.trim(),url:$('ms-url').value.trim(),note:$('ms-note').value.trim(),updated_at:new Date().toISOString()})
+    .then(function(r){ msg(r.error||'Stream link saved.',!r.error); loadStreams(); }).catch(function(x){msg(x.message)});
+};
+
+/* ---- Admins ---- */
+function loadAdmins(){
+  var box=$('admins-list'); if(!box) return;
+  B.listAdmins().then(function(r){
+    var list=r.admins||[];
+    box.innerHTML=list.length?('<table><tr><th>Email</th><th>Label</th><th>Role</th><th>Active</th><th>Last login</th><th></th></tr>'+list.map(function(a){
+      return '<tr><td>'+esc(a.email)+'</td><td>'+esc(a.label)+'</td><td>'+esc(a.role)+'</td><td>'+(a.active?'✅':'⛔')+'</td><td>'+esc(String(a.last_login_at||'').slice(0,16).replace('T',' '))+'</td>'+
+      '<td><button class="btn sec small" data-adact="'+(a.active?'off':'on')+'" data-id="'+esc(a.user_id)+'">'+(a.active?'Turn off':'Turn on')+'</button></td></tr>';
+    }).join('')+'</table>'):'<p class="muted">No admins yet — create the first one above (login screen) or from the Sheet menu.</p>';
+    box.querySelectorAll('[data-adact]').forEach(function(b){ b.onclick=function(){ B.updateAdmin({user_id:b.getAttribute('data-id'), active:b.getAttribute('data-adact')==='on'}).then(function(x){ msg(x.error||'Admin updated.',!x.error); loadAdmins(); }); }; });
+  }).catch(function(){ box.innerHTML='<p class="muted">Sign in as superadmin to manage admins.</p>'; });
+}
+$('btn-na').onclick=function(){
+  B.createAdmin($('na-email').value.trim(), $('na-pass').value, $('na-label').value.trim(), $('na-role').value)
+    .then(function(r){ msg(r.error||('Admin created: '+$('na-email').value),!r.error); if(!r.error) loadAdmins(); }).catch(function(x){msg(x.message)});
+};
+
+/* ---- Logs ---- */
+function loadLogs(){
+  B.listRows('logs').then(function(r){ miniTable('logs-list',(r.rows||[]).slice(-20),['at','level','action','message']); }).catch(function(){});
+  B.listRows('trending_runs').then(function(r){ miniTable('runs-list',(r.rows||[]).slice(-10),['started_at','status','found','inserted','error']); }).catch(function(){});
+}
+
+/* restore session */
+if(B && B.enabled() && B.sessionToken()){
+  B.adminMe().then(function(r){ if(r && r.ok) showPanel(r.admin); }).catch(function(){});
+}
+})();
+</script>
+</body>
+</html>

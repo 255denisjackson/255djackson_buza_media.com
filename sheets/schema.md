@@ -79,3 +79,16 @@ Storage buckets → Drive folders under `Buza Media/`:
 3. **WebPush sending**: subscriptions are stored and `sendPush` queues/logs them, but real VAPID signing (ECDSA P-256) is not available in vanilla Apps Script. Sending stays on the old Supabase `send-push` (or a tiny worker) until a signing library is added.
 4. **Auth**: Supabase Auth users (admins/creators login) are replaced for now by `ADMIN_TOKEN`; the Sheet `admins`/`creators` tabs record who people are. Restoring per-user logins means adding a small login action later.
 5. **Apps Script quota**: 6-minute runs, ~90 min/day URL-fetch time on free accounts. `fetchTrending` caps at 80 new stories/run and 4 minutes, same idea as the Supabase version.
+
+## Admin login (added 2026-12-23)
+
+| Supabase Auth | Excel backend |
+|---|---|
+| Auth users + `admins` check | `admins` tab: `email, password_hash=SHA256(salt:password), salt, role (superadmin/admin), active, last_login_at, failed_logins, locked_until` |
+| Session JWT | `admin_sessions` tab (random token, 7 days); `adminLogin` (challenge–proof, plain password never sent), `adminMe`, `adminLogout` |
+| First admin / password reset | Sheet menu **Buza Media → Create / reset admin…**, `admin.html` first-time form, or `setupAdmin` (bootstrap while empty, then ADMIN_TOKEN) |
+
+Admin panel: **`admin.html`** (login + today's-news fetch with pictures, compose/publish/edit/feature/
+delete, search & download news, auto-post toggle & queues, social links, trending topics, live scores,
+match streams, admins, logs). The main-hall login in `index.html` also accepts Excel admins when
+`BUZA_SHEET_API_URL` is set (tried first, Supabase fallback kept).
