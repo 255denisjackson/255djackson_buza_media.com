@@ -1,52 +1,50 @@
-// Builds, from the Supabase database:
+// Builds, from the stories saved in this repository (data/articles/*.json, kept up to date by tools/sync-articles.mjs):
+//   data/site/*.json      the story lists the website loads
 //   a/<code>/index.html   one crawlable page per article (title, photo, text, share preview, NewsArticle data)
 //   sitemap.xml           every public page
 //   news-sitemap.xml      original stories from the last 48 hours (Google News format)
 //   feed.xml              RSS feed
-// Runs every 30 minutes in GitHub Actions. Only the public (publishable) key is used.
+// Runs every 30 minutes in GitHub Actions. No database is needed.
 import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, rmSync } from 'node:fs';
 
 const SITE = (process.env.SITE_URL || 'https://255denisjackson.github.io/255djackson_buza_media.com/').replace(/\/?$/, '/');
-// Two databases hold the same tables. Tried in this order; if SUPABASE_URL/SUPABASE_KEY are set they go first.
-// (Order matches DB_DEFAULT='backup' in index.html: new database first.)
-const DBS = [
-  ...(process.env.SUPABASE_URL ? [{ url: process.env.SUPABASE_URL, key: process.env.SUPABASE_KEY || '' }] : []),
-  { url: 'https://liingyivheqmuosuxwvd.supabase.co', key: 'sb_publishable_jtLwjUFd9GeUInx7c9CkDg_B53KYB4-' },
-  { url: 'https://gxfwjicztemfpxfjbdqq.supabase.co', key: 'sb_publishable_zz-T8b1gItOWTM2R43t-jQ_--qts2s8' },
-];
 // Stories copied in from other publishers are short teasers. By default they get a page (so shared links show
 // a picture) but are asked NOT to be indexed. Set INDEX_AGGREGATED=1 to let Google index them too.
 const INDEX_AGGREGATED = process.env.INDEX_AGGREGATED === '1';
 const NAME = 'Buza Media';
 const LOGO = SITE + 'icon-512.png';
-const FIXTURE = process.env.FIXTURE; // test mode: read articles from a JSON file instead of the database
+const DATA = 'data/articles', OUT = 'data/site';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const plain = (s) => String(s ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 const cut = (s, n) => (s.length > n ? s.slice(0, n - 1).trim() + '…' : s);
 const iso = (d) => new Date(d).toISOString();
 
-async function load() {
-  if (FIXTURE) return JSON.parse(readFileSync(FIXTURE, 'utf8'));
-  const sel = 'short_code,title,subtitle,body,author,image_url,published_at,created_at,source_name,source_url,is_breaking,categories(name)';
-  let lastErr;
-  for (const db of DBS) {
-    try {
-      const r = await fetch(`${db.url}/rest/v1/articles?select=${encodeURIComponent(sel)}&status=eq.published&short_code=not.is.null&order=published_at.desc&limit=1000`,
-        { headers: { apikey: db.key, Authorization: 'Bearer ' + db.key } });
-      if (!r.ok) throw new Error('database said ' + r.status + ' ' + (await r.text()).slice(0, 200));
-      const rows = await r.json();
-      if (rows.length) { console.log('articles read from ' + db.url + ' (' + rows.length + ')'); return rows; }
-      lastErr = new Error(db.url + ' has no published articles');
-    } catch (e) { lastErr = e; console.warn('skipping ' + db.url + ': ' + e.message); }
-  }
-  // Never block publishing the site itself: if no database could give us stories right now, build without
-  // the per-article share pages this time (the next scheduled run, every 30 minutes, fills them in).
-  console.warn('WARNING: no stories available for article pages — ' + (lastErr ? lastErr.message : 'no database answered'));
-  return [];
-}
+// Newest first, in the same order the website shows them.
+const day = (a) => a.published_at || '';
+const rows = (existsSync(DATA) ? readdirSync(DATA) : []).filter((f) => f.endsWith('.json'))
+  .flatMap((f) => JSON.parse(readFileSync(`${DATA}/${f}`, 'utf8')))
+  .filter((a) => a.short_code && a.title && a.status === 'published')
+  .sort((x, y) => (day(x) !== day(y) ? (day(x) < day(y) ? 1 : -1) : x.created_at < y.created_at ? 1 : -1))
+  .map((a) => ({ ...a, categories: a.category ? { name: a.category } : null }));
+if (!rows.length) console.warn('WARNING: no stories found in ' + DATA);
 
-const rows = (await load()).filter((a) => a.short_code && a.title);
+// ---------- story lists for the website ----------
+// latest.json: the first screen. articles.json: the newest 500. older.json: the rest (only read when an old link is opened).
+// en/<first letter of the id>.json: full English texts, only read when a story is opened in English.
+const LIST = ['id', 'short_code', 'title', 'subtitle', 'body', 'author', 'tags', 'status', 'is_breaking', 'is_featured', 'orientation', 'language',
+  'title_en', 'subtitle_en', 'image_url', 'image_width', 'image_height', 'video_url', 'view_count', 'like_count', 'published_at', 'created_at',
+  'source_name', 'source_url', 'categories'];
+const list = rows.map((a) => Object.fromEntries(LIST.map((c) => [c, a[c] ?? null])));
+const english = {};
+for (const a of rows) if (a.body_en) (english[a.id[0]] ||= {})[a.id] = a.body_en;
+rmSync(OUT, { recursive: true, force: true });
+mkdirSync(OUT + '/en', { recursive: true });
+writeFileSync(`${OUT}/latest.json`, JSON.stringify(list.slice(0, 20)));
+writeFileSync(`${OUT}/articles.json`, JSON.stringify(list.slice(0, 500)));
+writeFileSync(`${OUT}/older.json`, JSON.stringify(list.slice(500)));
+for (const k of '0123456789abcdef') writeFileSync(`${OUT}/en/${k}.json`, JSON.stringify(english[k] || {}));
+
 const articles = rows.map((a) => {
   const pub = a.published_at || a.created_at;
   const original = !a.source_url;

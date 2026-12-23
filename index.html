@@ -1409,7 +1409,8 @@ function directText(post,lang){
 async function ensureBodyEn(p){
   if(!p||p.bodyEn!==undefined||!p.titleEn)return;
   try{
-    const {data}=await pub().from('articles').select('body_en').eq('id',p.id).maybeSingle();
+    let {data}=await pub().from('articles').select('body_en').eq('id',p.id).maybeSingle();
+    if(!data&&isLoggedIn&&GH_ON)({data}=await ghArticles().select('body_en').eq('id',p.id).maybeSingle());
     p.bodyEn=(data&&data.body_en)||'';
   }catch(e){p.bodyEn='';}
 }
@@ -1574,8 +1575,8 @@ function dbUse(name){
 }
 
 /* ---- Neon read adapter ------------------------------------------------------------------------------
-   Visitors read the public site (articles, categories, public settings, views, likes) from the Neon database
-   through a small read-only function. Admin login, uploads and posting still use Supabase (the `sb` client).
+   Visitors use the Neon database for categories, public settings, views and likes (and for the articles if the
+   GitHub files below cannot be read) through a small read-only function. Admin login, uploads and posting still use Supabase (the `sb` client).
    Add ?neon=0 to the address to go back to Supabase for reading.                                           */
 const NEON_API='https://br-raspy-field-bgzj5dy6-buzaapi.compute.c-9.eu-central-1.aws.neon.tech';
 let NEON_ON=true;
@@ -1613,7 +1614,76 @@ const neonDb={
     return {data:null,error:{message:'not available'}};
   }
 };
-const pub=()=>(NEON_ON&&!isLoggedIn)?neonDb:sb;
+/* ---- Articles from GitHub ---------------------------------------------------------------------------
+   Visitors read the stories from files published with the site (data/site/*.json, built from data/articles in the
+   GitHub repository), so they load even when every database is down. Views, likes and settings still use the
+   database. If the files cannot be read, the databases above take over. Add ?gh=0 to the address to skip GitHub.
+   A signed-in admin sees the database rows (drafts too) together with the stories that only GitHub has. */
+let GH_ON=true;
+try{if(new URLSearchParams(window.location.search).get('gh')==='0')GH_ON=false;}catch(e){}
+const GH_FILES=new URL('data/site/',document.baseURI).href; // fixed now: opening a story changes the page address
+async function ghFile(name){ // no-cache = ask "has it changed?" first; an unchanged file is not downloaded again
+  const r=await fetch(GH_FILES+name,{cache:'no-cache'});
+  if(!r.ok)throw new Error('GitHub file '+name+': HTTP '+r.status);
+  return r.json();
+}
+function ghArticles(){ // understands the few article questions the public site asks
+  const st={select:'*',col:'',val:'',limit:0,one:false};
+  const run=async()=>{
+    try{
+      let rows;
+      if(!st.col){
+        rows=await ghFile(st.limit&&st.limit<=20?'latest.json':'articles.json');
+        if(!rows.length)throw new Error('no stories in the GitHub files');
+      }else if(st.select==='body_en'){
+        const all=await ghFile('en/'+st.val.charAt(0)+'.json');rows=all[st.val]?[{body_en:all[st.val]}]:[];
+      }else{
+        const pick=l=>l.filter(r=>r[st.col]===st.val);
+        rows=pick(await ghFile('articles.json'));if(!rows.length)rows=pick(await ghFile('older.json'));
+      }
+      return {data:st.one?(rows[0]||null):rows,error:null};
+    }catch(e){return {data:null,error:{message:String(e.message||e)}};}
+  };
+  const b={
+    select(c){st.select=c;return b;},eq(c,v){st.col=c;st.val=String(v);return b;},
+    order(){return b;}, // the files are already newest first
+    limit(n){st.limit=n;return b;},
+    maybeSingle(){st.one=true;return run();},then(res,rej){return run().then(res,rej);}
+  };
+  return b;
+}
+const liveDb=()=>NEON_ON?neonDb:sb;
+const ghDb={from:t=>t==='articles'?ghArticles():liveDb().from(t),rpc:(n,a)=>liveDb().rpc(n,a)};
+const pub=()=>isLoggedIn?sb:GH_ON?ghDb:liveDb();
+async function withGitHubStories(rows){ // admin view: the database rows (drafts too) plus the stories that only GitHub still has
+  const {data,error}=await ghArticles().limit(500);
+  if(error)return rows;
+  const have=new Set(rows.map(r=>r.id)),when=r=>Date.parse(r.published_at||r.created_at)||0;
+  return rows.concat(data.filter(r=>!have.has(r.id))).sort((a,b)=>when(b)-when(a)).slice(0,500);
+}
+const GH_REPO='https://github.com/255denisjackson/255djackson_buza_media.com';
+async function offerGitHubRemoval(p){ // a story saved in GitHub stays on the site until its code is in data/removed.json
+  if(!GH_ON||!p.code)return false;
+  const {data}=await ghArticles().eq('short_code',p.code).maybeSingle();
+  if(!data)return false;
+  if(confirm('This story is saved in GitHub, so it is still on the site.\n\nTo take it off, add its code "'+p.code+'" to the list in GitHub, like this: ["'+p.code+'"]\n\nOpen the list now? (The code is copied for you.)')){
+    try{navigator.clipboard.writeText('"'+p.code+'"').catch(()=>{});}catch(e){}
+    window.open(GH_REPO+'/edit/main/data/removed.json','_blank','noopener');
+  }
+  return true;
+}
+let liveCounts=new Map(); // newest view/like totals from the database, by article id
+function applyCounts(){posts.forEach(p=>{const c=liveCounts.get(p.id);if(c){p.views=Number(c.view_count)||0;p.likes=Number(c.like_count)||0;}});}
+async function refreshCounts(){ // the files hold the totals from when a story was saved; the database has today's
+  try{
+    const {data,error}=await liveDb().from('articles').select('id,view_count,like_count')
+      .order('published_at',{ascending:false,nullsFirst:false}).limit(500);
+    if(error||!data)return;
+    liveCounts=new Map(data.map(r=>[r.id,r]));applyCounts();
+    posts.forEach(p=>refreshCardStats(p.id));
+    if(currentArticleId&&!document.getElementById('view-article').classList.contains('hidden'))renderLikeState();
+  }catch(e){}
+}
 function isOurStorage(u){u=String(u||'');return Object.values(DB_PROFILES).some(p=>u.startsWith(p.url));}
 let dbFailedOver=false;
 async function dbFailover(){ // active database could not serve the articles: try the other one once
@@ -1820,6 +1890,14 @@ async function loadPosts(manual){
     let {data,error}=await pub().from('articles').select(ARTICLE_SELECT)
       .order('published_at',{ascending:false,nullsFirst:false}).order('created_at',{ascending:false}).limit(500);
     fullDone=true;
+    if(isLoggedIn&&GH_ON){
+      if(error){
+        console.error('Buza Media: database not available, showing the stories saved in GitHub.',error);
+        if(posts.length&&!manual)return false; // keep what is on screen (it may include drafts)
+        error=null;data=[];
+      }
+      data=await withGitHubStories(data||[]);
+    }
     if(error)throw error;
     if(!(data&&data.length)&&!isLoggedIn&&!dbFailedOver){ // active database is empty: use the other one rather than show a blank site
       const other=dbOther(dbActive);
@@ -1830,6 +1908,7 @@ async function loadPosts(manual){
       }catch(e){}
     }
     posts=(data||[]).map(mapArticle);
+    if(GH_ON&&!isLoggedIn){applyCounts();refreshCounts();}
     checkForNewPostsAndNotify();
     renderPublic(!!manual);
     refreshOpenPanels();
@@ -1837,6 +1916,10 @@ async function loadPosts(manual){
     return true;
   }catch(err){
     console.error('Buza Media: could not load articles.',err);
+    if(GH_ON&&!isLoggedIn){
+      if(posts.length&&!manual)return false; // a background refresh failed: keep the stories already on screen
+      GH_ON=false;console.warn('Buza Media: GitHub files could not be read, using the database.');return loadPosts(manual);
+    }
     if(NEON_ON&&!isLoggedIn){NEON_ON=false;console.warn('Buza Media: Neon read failed, using Supabase.');return loadPosts(manual);}
     if(await dbFailover()){showToast('Switched to the '+DB_PROFILES[dbActive].label+' database.','success');updateDbBox();return loadPosts(manual);}
     if(manual)showToast('Could not load articles: '+(err.message||err),'error');
@@ -3787,6 +3870,7 @@ async function toggleTrending(id){
   const p=posts.find(x=>x.id===id);if(!p)return;
   const next=!p.trending;
   const {data,error}=await sb.from('articles').update({is_featured:next}).eq('id',id).select('id');
+  if(!error&&data&&!data.length){showToast('This story is only in GitHub, so it cannot be changed here.','error');return;}
   if(error||!data||!data.length){showToast('Could not update trending'+(error?': '+error.message:' — please sign in again.'),'error');return;}
   p.trending=next;renderTrending();renderPublic();
   showToast(next?'Added to trending!':'Removed.','success');
@@ -3824,10 +3908,11 @@ async function toggleStatus(id){
   const patch={status:next};
   if(next==='published')patch.published_at=new Date().toISOString();
   const {data,error}=await sb.from('articles').update(patch).eq('id',id).select('id');
+  if(!error&&data&&!data.length&&await offerGitHubRemoval(p))return;
   if(error||!data||!data.length){showToast('Could not update status'+(error?': '+error.message:' — please sign in again.'),'error');return;}
   p.status=next;if(patch.published_at)p.date=patch.published_at;
   renderPostsTable();updateStats();renderPublic(true);showToast('Status updated.','success');
-  if(next==='published')kickSocialPoster();
+  if(next==='published')kickSocialPoster();else await offerGitHubRemoval(p);
 }
 
 function escapeHtml(str){
@@ -3839,9 +3924,11 @@ async function deletePost(id){
   const p=posts.find(x=>x.id===id);if(!p)return;
   if(!confirm('Delete this post permanently?'))return;
   const {data,error}=await sb.from('articles').delete().eq('id',id).select('id');
+  if(!error&&data&&!data.length&&await offerGitHubRemoval(p))return;
   if(error||!data||!data.length){showToast('Could not delete'+(error?': '+error.message:' — please sign in again.'),'error');return;}
   posts=posts.filter(x=>x.id!==id);
   renderPostsTable();updateStats();renderPublic();showToast('Post deleted.','success');
+  await offerGitHubRemoval(p);
 }
 
 function openEdit(id){
@@ -3893,9 +3980,10 @@ async function saveEdit(){
     if(d.status==='published'&&p.status!=='published')d.date=new Date().toISOString();
     const {data,error}=await sb.from('articles').update(articleToRow(d)).eq('id',p.id).select(ARTICLE_SELECT);
     if(error)throw error;
-    if(!data||!data.length)throw new Error('not allowed — please sign in again');
+    if(!data||!data.length)throw new Error('this story is only in GitHub, or you need to sign in again');
     posts[posts.indexOf(p)]=mapArticle(data[0]);
     closeModal();renderPostsTable();updateStats();renderPublic();showToast('Post updated.','success');
+    if(d.status!=='published'&&p.status==='published')await offerGitHubRemoval(p);
   }catch(err){
     console.error('Buza Media: edit failed.',err);
     showToast('Could not save changes: '+(err.message||err),'error');
@@ -4581,7 +4669,8 @@ async function openDeepLinkedArticle(){
   if(!p){
     try{
       const col=key.length===36?'id':'short_code';
-      const {data}=await pub().from('articles').select(ARTICLE_SELECT).eq(col,key).maybeSingle();
+      let {data}=await pub().from('articles').select(ARTICLE_SELECT).eq(col,key).maybeSingle();
+      if(!data&&isLoggedIn&&GH_ON)({data}=await ghArticles().eq(col,key).maybeSingle());
       if(data){p=mapArticle(data);posts.push(p);}
     }catch(e){console.error('Buza Media: deep link lookup failed.',e);}
   }
@@ -4601,7 +4690,7 @@ document.querySelectorAll('.lang-btn').forEach(b=>b.classList.toggle('active',b.
   }else await openDeepLinkedArticle();
 })();
 
-// Quietly refresh from the database every 60 seconds (skipped while editing in the admin area).
+// Quietly refresh the stories every 60 seconds (skipped while editing in the admin area).
 setInterval(function(){
   const modalOpen=!document.getElementById('modal-overlay').classList.contains('hidden');
   const inAdmin=!document.getElementById('view-admin').classList.contains('hidden');
