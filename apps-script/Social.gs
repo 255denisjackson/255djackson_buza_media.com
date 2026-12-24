@@ -384,6 +384,7 @@ function bzAutoPostDue_() {
     try {
       if (r.action === 'post_article') {
         var out = bzSocialPostArticle_({ article_id: r.article_id });
+        if (out.paused) { done.push({ id: r.id, status: 'paused' }); return; }
         bzUpdateRow_('auto_post_queue', 'id', r.id, { status: out.status === 'failed' ? 'failed' : 'posted', external_id: JSON.stringify(out.results || []).slice(0, 200), error: out.status === 'failed' ? JSON.stringify(out.results || []).slice(0, 400) : '', posted_at: bzNowISO_() });
         done.push({ id: r.id, status: out.status });
       }

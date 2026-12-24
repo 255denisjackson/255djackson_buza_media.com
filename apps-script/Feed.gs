@@ -266,10 +266,12 @@ function bzExtractArticle_(html, finalUrl) {
   };
 }
 
-function bzFetchText_(url, timeoutMs) {
+function bzFetchText_(url, timeoutMs, extraHeaders) {
+  var headers = { 'User-Agent': BUZA_UA, 'Accept': 'text/html,application/xhtml+xml,*/*;q=0.8' };
+  if (extraHeaders) { for (var k in extraHeaders) headers[k] = extraHeaders[k]; }
   var resp = UrlFetchApp.fetch(url, {
     muteHttpExceptions: true, followRedirects: true,
-    headers: { 'User-Agent': BUZA_UA, 'Accept': 'text/html,application/xhtml+xml,*/*;q=0.8' }
+    headers: headers
   });
   return { code: resp.getResponseCode(), text: resp.getContentText(), finalUrl: resp.getFinalUrl() || url, headers: resp.getAllHeaders() };
 }
