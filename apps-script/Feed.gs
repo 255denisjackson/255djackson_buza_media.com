@@ -141,14 +141,43 @@ function bzOgImage_(html, base) {
  * bzBestImage_/downloadArticle try them in order until one downloads — so stories
  * keep their pictures even when a site has no og:image.
  */
+function bzUpgradeImage_(href) {
+  var u = String(href);
+  // BBC iChef sizes: /news/1024/, /ace/ws/480/, /ace/standard/480/ -> 1600w
+  var bbc = u.replace(/(ichef\.bbci\.co\.uk\/(?:[a-z]+\/)?(?:news|ws|standard)\/)\d+/, '$11600');
+  if (bbc !== u) return bbc;
+  // WordPress sized file (photo-300x200.jpg) -> original full-size file (photo.jpg)
+  var wp = u.replace(/-\d{2,4}x\d{2,4}(\.(?:jpe?g|png|webp))(?=\?|$)/i, '$1');
+  if (wp !== u) return wp;
+  // Common CDN width query params -> 1600
+  var q = u.replace(/([?&](?:w|width|wid|maxwidth|max_width|size)=)(\d+)/i, function (m, p1, p2) { return parseInt(p2, 10) >= 1600 ? m : p1 + '1600'; });
+  if (q !== u) return q;
+  return u;
+}
+
+function bzSrcsetBest_(tag) {
+  var sm = String(tag).match(/srcset\s*=\s*["']([^"']+)["']/i);
+  if (!sm) return '';
+  var best = '', bestW = -1;
+  sm[1].split(',').forEach(function (part) {
+    var bits = part.trim().split(/\s+/);
+    if (!bits[0]) return;
+    var w = parseInt(String(bits[1] || '').replace(/w$/, ''), 10) || 0;
+    if (w > bestW) { bestW = w; best = bits[0]; }
+  });
+  return best;
+}
+
 function bzImageCandidates_(html, base) {
   var out = [], seen = {};
   function push(u) {
     try {
       var abs = new URL(bzDecodeEntities_(String(u || '')).trim(), base);
       if (abs.protocol !== 'http:' && abs.protocol !== 'https:') return;
-      var key = String(abs.href);
-      if (!seen[key] && !/logo|icon|sprite|avatar|\.svg(\?|$)/i.test(key)) { seen[key] = 1; out.push(key); }
+      // High quality first: upgraded largest-size variant, then the original as fallback.
+      [bzUpgradeImage_(String(abs.href)), String(abs.href)].forEach(function (key) {
+        if (!seen[key] && !/logo|icon|sprite|avatar|\.svg(\?|$)/i.test(key)) { seen[key] = 1; out.push(key); }
+      });
     } catch (e) { /* skip bad URL */ }
   }
   ['og:image', 'og:image:secure_url', 'twitter:image', 'twitter:image:src'].forEach(function (n) { push(bzMetaContent_(html, [n])); });
@@ -156,7 +185,9 @@ function bzImageCandidates_(html, base) {
   var ld = head.match(/"image"\s*:\s*\[\s*"([^"]+)"/i) || head.match(/"image"\s*:\s*"([^"]+)"/i);
   if (ld) push(ld[1]);
   var imgs = String(html).match(/<img\s[^>]*>/gi) || [];
-  for (var i = 0; i < imgs.length && out.length < 5; i++) {
+  for (var i = 0; i < imgs.length && out.length < 8; i++) {
+    var best = bzSrcsetBest_(imgs[i]);
+    if (best) push(best);
     var m = imgs[i].match(/(?:data-src|src)\s*=\s*["']([^"']+)["']/i);
     if (m) push(m[1]);
   }
@@ -228,9 +259,10 @@ function bzExtractArticle_(html, finalUrl) {
   if (desc && body.indexOf(desc) !== 0 && body.length < 400) body = desc + '\n\n' + body;
   var author = bzMetaContent_(html, ['article:author', 'author', 'og:site_name']);
   var published = bzMetaContent_(html, ['article:published_time', 'date', 'publish_date']);
+  var pickedImages = bzImageCandidates_(html, finalUrl);
   return {
     title: title, body: body.trim(), subtitle: desc || body.slice(0, 300),
-    image: (bzImageCandidates_(html, finalUrl)[0] || ''), author: author, published: published
+    image: pickedImages[0] || '', images: pickedImages, author: author, published: published
   };
 }
 

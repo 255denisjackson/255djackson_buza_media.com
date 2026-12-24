@@ -145,6 +145,7 @@
     youtubeApi: function (o) { return call('youtubeApi', o || {}, { admin: true, timeoutMs: 300000 }); },
     tiktokApi: function (o) { return call('tiktokApi', o || {}, { admin: true, timeoutMs: 180000 }); },
     autoPostDue: function () { return call('autoPostDue', {}, { admin: true, timeoutMs: 300000 }); },
+    installTriggers: function () { return call('installTriggers', {}, { admin: true }); },
     savePushSubscription: function (sub) { return call('savePushSubscription', { endpoint: sub.endpoint, p256dh: sub.p256dh, auth: sub.auth }, {}); }
   };
   window.BuzaSheets = BuzaSheets;

@@ -161,6 +161,7 @@ details{margin-top:1rem}summary{cursor:pointer;font-weight:600;color:var(--blue)
       <p class="muted">When ON, new articles are posted to Facebook/Instagram automatically (the same switch as the main site's Admin).</p>
       <div class="actions"><button class="btn" id="btn-autopost-toggle">…</button>
       <button class="btn sec" id="btn-post-due">Post due articles now</button>
+      <button class="btn sec" id="btn-triggers">⏰ Install auto triggers</button>
       <button class="btn sec" id="btn-post-videos">Post due videos now</button></div>
     </div>
     <div class="card"><h2>Video queue</h2><div id="q-video"></div></div>
@@ -393,6 +394,7 @@ $('btn-autopost-toggle').onclick=function(){
   }).catch(function(x){ msg(x.message); });
 };
 $('btn-post-due').onclick=function(){ busy($('btn-post-due'),true); B.autoPostDue().then(function(r){ busy($('btn-post-due'),false); msg('Processed: '+JSON.stringify(r.processed||r),true); loadQueues(); }).catch(function(x){busy($('btn-post-due'),false);msg(x.message)}); };
+$('btn-triggers').onclick=function(){ busy($('btn-triggers'),true); B.installTriggers().then(function(r){ busy($('btn-triggers'),false); if(r.error){msg(r.error);return;} msg('Auto triggers installed: '+((r.triggers||[]).join(', '))+'. News search/download every 3 hours, social auto-post hourly, video posting every 5 minutes.',true); }).catch(function(x){busy($('btn-triggers'),false);msg(x.message)}); };
 $('btn-post-videos').onclick=function(){ busy($('btn-post-videos'),true); B.videoQueuePoster({}).then(function(r){ busy($('btn-post-videos'),false); msg('Video queue run done.',true); loadQueues(); }).catch(function(x){busy($('btn-post-videos'),false);msg(x.message)}); };
 $('btn-links').onclick=function(){
   var links={fb:$('sl-fb').value.trim(),ig:$('sl-ig').value.trim(),tt:$('sl-tt').value.trim(),yt:$('sl-yt').value.trim(),tw:$('sl-tw').value.trim(),wa:$('sl-wa').value.trim()};
