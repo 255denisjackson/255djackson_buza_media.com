@@ -407,7 +407,20 @@ function bzDownloadArticle_(url, opts) {
   var ex = bzExtractArticle_(page.text, page.finalUrl || target);
   if (!ex.title) throw new Error('Could not read a title from that page.');
   var img = null;
-  if (ex.image && !opts.skipImages) img = bzMirrorImage_(ex.image);
+  if (!opts.skipImages) {
+    // High quality: try up to 6 picture candidates (largest-size variants first)
+    // and keep the widest one that downloads; stop early once we have >=1024w.
+    var cands = (ex.images && ex.images.length) ? ex.images : (ex.image ? [ex.image] : []);
+    var bestW = -1;
+    for (var ci = 0; ci < cands.length && ci < 6; ci++) {
+      var m = bzMirrorImage_(cands[ci]);
+      if (!m) continue;
+      var w = m.width || 0;
+      if (w > bestW) { bestW = w; img = m; }
+      if (w >= 1024) break;
+    }
+    if (!img && ex.image) img = { url: ex.image, width: null, height: null };
+  }
   var host = '';
   try { host = new URL(target).hostname.replace(/^www\./, ''); } catch (e) { /* ignore */ }
   var row = bzCreateArticle_({

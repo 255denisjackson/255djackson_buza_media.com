@@ -99,3 +99,16 @@ the browser proves the password with a one-time challenge so the plain password 
 articles:[{short_code,title,image_url,…}]}`. Pictures are tried in order — og:image → twitter:image →
 JSON-LD image → biggest page image → feed image — and copied to Drive, so stories keep their picture
 even on sites without og tags (`bzImageCandidates_` in Feed.gs).
+
+## Auto triggers + deployment versions (2026-12-23)
+
+- After editing any `.gs` file you must deploy a **new version** (Deploy → Manage deployments →
+  pencil → Version: **New version**). The `/exec` URL keeps running the old snapshot otherwise —
+  symptom: `Script function not found: doGet` when `Code.gs` was missing from the deployed version.
+- Install the auto triggers from the Sheet menu **Buza Media → Install auto triggers**, the
+  `admin.html` Auto-post tab button, or `action=installTriggers` with an admin session:
+  `bzCronFetchTrending_` (3h: auto-research + fetch today's news), `bzCronQueues_` (hourly:
+  download queue + social auto-post), `bzCronVideoQueue_` (5 min: due videos).
+- Downloaded article pictures are now the largest available: candidates come from
+  og/twitter/JSON-LD/srcset, CDN sizes are upgraded (e.g. BBC iChef → 1600w, WordPress full-size),
+  and `downloadArticle` keeps the widest picture that downloads (original bytes mirrored to Drive).
