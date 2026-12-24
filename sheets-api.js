@@ -166,7 +166,9 @@
       'social-poster': function (b) { return BuzaSheets.socialPoster(b && b.article_id).then(function (r) { return { data: r, error: null }; }); },
       'social-post-image': function (b) { return BuzaSheets.socialPostImage(b && b.image_url, b && b.caption).then(function (r) { return { data: r, error: null }; }); },
       'live-scores': function () { return BuzaSheets.liveScores().then(function (r) { return { data: r, error: null }; }); },
-      'fetch-todays-news': function () { return BuzaSheets.fetchTodaysNews().then(function (r) { return { data: r, error: null }; }); }
+      'fetch-todays-news': function () { return BuzaSheets.fetchTodaysNews().then(function (r) { return { data: r, error: null }; }); },
+      'record_view': function (b) { return BuzaSheets.recordView(b && b.p_article_id).then(function (r) { return { data: r, error: (r && r.error) || null }; }); },
+      'toggle_like': function (b) { return BuzaSheets.toggleLike(b && b.p_article_id, b && b.p_visitor_id).then(function (r) { return { data: [{ liked: r && r.liked, like_count: r && r.like_count }], error: (r && r.error) || null }; }); }
     };
     if (enabled() && map[name]) {
       return map[name](body || {}).catch(function (e) { return { data: null, error: e }; });

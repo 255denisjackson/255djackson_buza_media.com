@@ -290,6 +290,14 @@ function bzAcquireJobLock_(name, seconds) {
 }
 function bzReleaseJobLock_(name) { bzUpsertRow_('job_locks', 'name', name, { locked_until: bzNowISO_() }); }
 
+function bzEnqueueAutoPost_(articleId, platform) {
+  try {
+    if (bzSetting_('social_auto_paused')) return false;
+    bzAppendRow_('auto_post_queue', { id: bzNewId_(), article_id: articleId, platform: platform || 'facebook,instagram', action: 'post_article', status: 'queued', external_id: '', error: '', scheduled_at: bzNowISO_(), posted_at: '', created_at: bzNowISO_() });
+    return true;
+  } catch (e) { return false; }
+}
+
 function bzFetchTrending_(opts) {
   opts = opts || {};
   if (!bzAcquireJobLock_('fetch-trending', 200)) return { found: 0, inserted: 0, errors: 0, skipped: 'already running' };
@@ -339,6 +347,7 @@ function bzFetchTrending_(opts) {
             published_at: new Date(isNaN(pub) || pub > Date.now() ? Date.now() : pub).toISOString()
           });
           inserted++;
+          bzEnqueueAutoPost_(created.id || created.short_code);
           newArticles.push({ short_code: created.short_code, title: created.title, image_url: created.image_url || '', source_name: created.source_name || name, published_at: created.published_at });
         }
         bzUpdateRow_('news_sources', 'id', src.id, { last_fetched_at: bzNowISO_() });
@@ -356,25 +365,53 @@ function bzFetchTrending_(opts) {
 function bzSearchNews_(q) {
   var query = String(q || '').trim();
   if (!query) return { results: [] };
-  var urls = [
-    'https://news.google.com/rss/search?q=' + encodeURIComponent(query) + '&hl=en&gl=US&ceid=US:en',
-    'https://www.bing.com/news/search?q=' + encodeURIComponent(query) + '&format=RSS&mkt=en-US'
-  ];
+  var enc = encodeURIComponent(query);
   var out = [], seen = {};
-  urls.forEach(function (u) {
+  // Search engines block unknown bot UAs from Apps Script IPs — use a browser UA.
+  var browserUA = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36' };
+  function add(list) {
+    (list || []).forEach(function (s) {
+      if (!s || !s.link || !s.title) return;
+      var k = bzNormalizeLink_(s.link);
+      if (seen[k]) return; seen[k] = 1;
+      out.push({ title: s.title, url: bzUnwrapLink_(s.link), source: s.source || '', date: s.published || '', snippet: bzStripHtml_(s.text || '').slice(0, 400), image: s.image || '' });
+    });
+  }
+  [
+    'https://www.bing.com/news/search?q=' + enc + '&format=rss&mkt=en-US',
+    'https://news.google.com/rss/search?q=' + enc + '&hl=en-US&gl=US&ceid=US:en&oc=5'
+  ].forEach(function (url) {
     try {
-      var feed = bzFetchText_(u);
-      if (feed.code >= 200 && feed.code < 300) {
-        bzParseFeed_(feed.text).forEach(function (s) {
-          var k = bzNormalizeLink_(s.link);
-          if (seen[k]) return; seen[k] = 1;
-          out.push({ title: s.title, url: s.link, source: s.source, date: s.published, snippet: (s.text || '').slice(0, 400), image: s.image });
-        });
-      }
+      var feed = bzFetchText_(url, 20000, browserUA);
+      if (feed.code >= 200 && feed.code < 300) add(bzParseFeed_(feed.text));
     } catch (e) { /* try next engine */ }
   });
+  if (!out.length) {
+    // DuckDuckGo lite HTML fallback
+    try {
+      var html = bzFetchText_('https://lite.duckduckgo.com/lite/?q=' + enc, 20000, browserUA);
+      if (html.code >= 200 && html.code < 300) {
+        var snips = [], sre = /result-snippet["'][^>]*>([\s\S]*?)<\/td>/gi, sm;
+        while ((sm = sre.exec(html.text)) !== null) snips.push(bzStripHtml_(sm[1]));
+        var are = /<a\s[^>]*>([\s\S]*?)<\/a>/gi, am, idx = 0;
+        while ((am = are.exec(html.text)) !== null && out.length < 30) {
+          if (!/result-link/.test(am[0])) continue;
+          var hm = am[0].match(/href=["']([^"']+)["']/i);
+          if (!hm) continue;
+          var href = bzDecodeEntities_(hm[1]), url2 = href;
+          var um = href.match(/[?&]uddg=([^&]+)/);
+          if (um) { try { url2 = decodeURIComponent(um[1]); } catch (e2) { url2 = href; } }
+          if (url2.indexOf('//') === 0) url2 = 'https:' + url2;
+          add([{ title: bzStripHtml_(am[1]), link: url2, text: snips[idx] || '', source: '', published: '', image: '' }]);
+          idx++;
+        }
+      }
+    } catch (e) { /* no engines left */ }
+  }
+  if (!out.length) return { results: [], error: 'All search engines are blocking Apps Script right now. Try again in a few minutes.' };
   return { results: out.slice(0, 30) };
 }
+
 function bzSearchYoutube_(q) {
   var key = bzProp_('YOUTUBE_API_KEY') || bzProp_('GOOGLE_API_KEY');
   var query = encodeURIComponent(String(q || ''));
@@ -447,7 +484,7 @@ function bzProcessDownloadQueue_() {
     var r = t.rows[i];
     if (r.status !== 'queued') continue;
     try {
-      var res = bzDownloadArticle_(r.url, { category_id: r.category_id, status: 'published' });
+      var res = bzDownloadArticle_(r.url, { category_id: r.category_id, status: 'published', auto_post: !bzSetting_('social_auto_paused') });
       bzUpdateRow_('download_queue', 'id', r.id, { status: 'done', article_id: res.article ? res.article.id : '', updated_at: bzNowISO_(), error: res.skipped || '' });
       done++;
     } catch (e) {

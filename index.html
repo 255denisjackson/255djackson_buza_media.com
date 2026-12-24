@@ -1760,6 +1760,11 @@ function recordView(id){
   viewedThisSession.add(id);
   const p=posts.find(x=>x.id===id);if(p)p.views++;
   refreshCardStats(id);
+  if(window.BuzaSheets&&BuzaSheets.enabled()){
+    // Excel/Sheet backend first; fall back to the legacy DB for stories that are not in the Sheet yet.
+    BuzaSheets.recordView(id).then(r=>{if(r&&r.error)return pub().rpc('record_view',{p_article_id:id});}).catch(()=>pub().rpc('record_view',{p_article_id:id}));
+    return;
+  }
   pub().rpc('record_view',{p_article_id:id}).then(({error})=>{if(error)console.error('Buza Media: view not recorded.',error);});
 }
 function loadFollow(){isFollowing=localStorage.getItem(FOLLOW_KEY)==='1'&&(!('Notification' in window)||Notification.permission==='granted');updateFollowBtn();}
@@ -4039,7 +4044,12 @@ async function likePostById(id,forceLike){
   saveLikes();if(id===currentArticleId)renderLikeState();
   refreshCardStats(id);
   try{
-    const call=async()=>{const {data,error}=await pub().rpc('toggle_like',{p_article_id:id,p_visitor_id:vid});if(error)throw error;return Array.isArray(data)?data[0]:data;};
+    const call=async()=>{
+      if(window.BuzaSheets&&BuzaSheets.enabled()){
+        try{const r=await BuzaSheets.toggleLike(id,vid);if(r&&typeof r.liked!=='undefined')return r;}catch(e){/* fall through to legacy DB */}
+      }
+      const {data,error}=await pub().rpc('toggle_like',{p_article_id:id,p_visitor_id:vid});if(error)throw error;return Array.isArray(data)?data[0]:data;
+    };
     let r=await call();
     if(r&&r.liked!==!has)r=await call(); // server already disagreed (e.g. liked on another device) — flip once more
     if(r){
