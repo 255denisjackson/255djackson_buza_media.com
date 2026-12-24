@@ -13,8 +13,9 @@ import { mkdirSync, readFileSync, writeFileSync, readdirSync, existsSync } from 
 
 const DIR = process.env.DATA_DIR || 'data/articles';
 const REMOVED = process.env.REMOVED_FILE || 'data/removed.json';
-const API = process.env.SHEET_API_URL || process.argv.find((a, i) => process.argv[i - 1] === '--api');
+const DEFAULT_SHEET_API = 'https://script.google.com/macros/s/AKfycbyiLSdsBljTj4vo3RuZAR_U10DJtG9ldUj-WMDuOK2DuhAoD8doXpF_mYiJf7VIkT5s7A/exec';
 const CSV_URL = process.env.SHEET_CSV_URL || '';
+const API = process.env.SHEET_API_URL || process.argv.find((a, i) => process.argv[i - 1] === '--api') || (CSV_URL ? '' : DEFAULT_SHEET_API);
 const fixtureIdx = process.argv.indexOf('--fixture');
 const FIXTURE = fixtureIdx >= 0 ? process.argv[fixtureIdx + 1] : '';
 

@@ -273,7 +273,7 @@ function bzFetchText_(url, timeoutMs, extraHeaders) {
     muteHttpExceptions: true, followRedirects: true,
     headers: headers
   });
-  return { code: resp.getResponseCode(), text: resp.getContentText(), finalUrl: resp.getFinalUrl() || url, headers: resp.getAllHeaders() };
+  return { code: resp.getResponseCode(), text: resp.getContentText(), finalUrl: url, headers: resp.getAllHeaders() }; // UrlFetchApp has no getFinalUrl() - redirects are followed transparently
 }
 
 function bzFetchBytes_(url) {
