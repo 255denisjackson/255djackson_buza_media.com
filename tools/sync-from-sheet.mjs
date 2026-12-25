@@ -117,7 +117,7 @@ if (sheetRows) {
   const links = new Set([...store.values()].map(linkOf).filter(Boolean));
   for (const raw of sheetRows) {
     const next0 = clean(raw);
-    if (!next0 || !next0.short_code || !next0.title || (next0.status && next0.status !== 'published') || removed.has(next0.short_code)) continue;
+    if (!next0 || !next0.short_code || !next0.title || !next0.image_url || (next0.status && next0.status !== 'published') || removed.has(next0.short_code)) continue; // never post pictureless stories from the Sheet
     const next = next0, have = store.get(next.id);
     if (!have) {
       const link = linkOf(next);
