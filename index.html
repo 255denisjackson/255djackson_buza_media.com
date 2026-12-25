@@ -1693,14 +1693,30 @@ let liveCounts=new Map(); // newest view/like totals from the database, by artic
 function applyCounts(){posts.forEach(p=>{const c=liveCounts.get(p.id);if(c){p.views=Number(c.view_count)||0;p.likes=Number(c.like_count)||0;}});}
 async function refreshCounts(){ // the files hold the totals from when a story was saved; the database has today's
   try{
-    const {data,error}=await liveDb().from('articles').select('id,view_count,like_count')
-      .order('published_at',{ascending:false,nullsFirst:false}).limit(500);
-    if(error||!data)return;
-    liveCounts=new Map(data.map(r=>[r.id,r]));applyCounts();
+    let rows=null;
+    if(window.BUZA_SHEET_API_URL&&window.BuzaSheets){ // Sheet is the live database: load its totals (lightweight getCounts, fallback getArticles)
+      try{const r=await BuzaSheets.getCounts();if(r&&r.counts)rows=r.counts;}catch(e){}
+      if(!rows){try{const g=await BuzaSheets.getArticles({status:'published',limit:500,offset:0});if(g&&g.articles)rows=g.articles;}catch(e){}}
+    }
+    if(!rows){
+      const {data,error}=await liveDb().from('articles').select('id,view_count,like_count')
+        .order('published_at',{ascending:false,nullsFirst:false}).limit(500);
+      if(error||!data)return;
+      rows=data;
+    }
+    liveCounts=new Map(rows.map(r=>[r.id,r]));applyCounts();
     posts.forEach(p=>refreshCardStats(p.id));
     if(currentArticleId&&!document.getElementById('view-article').classList.contains('hidden'))renderLikeState();
   }catch(e){}
 }
+// High-quality pictures: if a 1600w BBC image ever fails to load, step down sizes instead of a broken photo.
+document.addEventListener('error',function(e){
+  const t=e.target;
+  if(!t||t.tagName!=='IMG'||!t.src||t.dataset.hq==='done')return;
+  if(!/ichef\.bbci\.co\.uk/.test(t.src))return;
+  if(t.dataset.hq!=='1024'){t.dataset.hq='1024';t.src=t.src.replace(/\/1600\//,'/1024/');}
+  else{t.dataset.hq='done';t.src=t.src.replace(/\/1024\//,'/640/');}
+},true);
 function isOurStorage(u){u=String(u||'');return Object.values(DB_PROFILES).some(p=>u.startsWith(p.url));}
 let dbFailedOver=false;
 async function dbFailover(){ // active database could not serve the articles: try the other one once

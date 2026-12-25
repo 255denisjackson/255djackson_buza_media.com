@@ -18,7 +18,7 @@
 
 var SHEET_ID_FALLBACK = '1RmkKLhoLsOVyeiyo2hgVT0tjp7DjuKyTDl51dLhUQmA'; // Buza Media — Database (Excel)
 var PUBLIC_ACTIONS = {
-  health: 1, getArticles: 1, getArticle: 1, categories: 1, getSettings: 1,
+  health: 1, getArticles: 1, getArticle: 1, getCounts: 1, categories: 1, getSettings: 1,
   searchNews: 1, searchYoutube: 1, liveScores: 1, recordView: 1, toggleLike: 1,
   savePushSubscription: 1, deletePushSubscription: 1, translateEn: 1, makeJoke: 1, share: 1,
   adminChallenge: 1, adminLogin: 1, setupAdmin: 1, adminMe: 1, adminLogout: 1
@@ -219,13 +219,13 @@ function bzBestImage_(story) {
           var m = bzMirrorImage_(candidates[i]);
           if (m) return m;
         }
-        if (story.image) return { url: story.image, width: null, height: null };
-        if (candidates.length) return { url: candidates[0], width: null, height: null };
+        if (story.image) return { url: bzUpgradeImage_(story.image), width: null, height: null }; // largest variant - never the small feed thumb
+        if (candidates.length) return { url: bzUpgradeImage_(candidates[0]), width: null, height: null };
       }
     }
   } catch (e) { /* fall back to feed picture */ }
   if (!story.image) return null;
-  return bzMirrorImage_(story.image) || { url: story.image, width: null, height: null };
+  return bzMirrorImage_(bzUpgradeImage_(story.image)) || bzMirrorImage_(story.image) || { url: bzUpgradeImage_(story.image), width: null, height: null };
 }
 
 /* ---------------- articles ---------------- */
@@ -235,6 +235,15 @@ function bzArticleByIdOrCode_(t, key) {
   }
   return null;
 }
+function bzGetCounts_(p) {
+  // Lightweight live view/like totals for the website (no bodies - keeps page loads fast).
+  var rows = bzReadTable_('articles').rows;
+  if (p.status === 'all') { /* keep every status */ }
+  else if (p.status) rows = rows.filter(function (r) { return String(r.status) === String(p.status); });
+  else rows = rows.filter(function (r) { return r.status === 'published'; });
+  return { counts: rows.map(function (r) { return { id: r.id, short_code: r.short_code, view_count: Number(r.view_count) || 0, like_count: Number(r.like_count) || 0 }; }) };
+}
+
 function bzGetArticles_(p) {
   var t = bzReadTable_('articles');
   var rows = t.rows.map(bzStripInternal_);
@@ -343,7 +352,7 @@ function bzFetchTrending_(opts) {
             body: snippet + '\n\nChanzo: ' + name + ' — ' + s.link,
             category_id: src.category_id, category: bzCategoryName_(src.category_id),
             author: 'Buza Media', status: 'published',
-            image_url: img ? img.url : '', image_width: w || '', image_height: h || '',
+            image_url: img ? bzUpgradeImage_(img.url) : '', image_width: w || '', image_height: h || '',
             orientation: (w && h && h > w * 1.1) ? 'portrait' : 'landscape',
             source_id: src.id, source_name: name, source_url: s.link, source_title: s.title,
             language: src.language || 'en', dedupe_key: key, ai_generated: false,
@@ -468,11 +477,11 @@ function bzDownloadArticle_(url, opts) {
       if (w > bestW) { bestW = w; img = m; }
       if (w >= 1024) break;
     }
-    if (!img && ex.image) img = { url: ex.image, width: null, height: null };
+    if (!img && ex.image) img = { url: bzUpgradeImage_(ex.image), width: null, height: null };
   }
   var host = '';
   try { host = new URL(target).hostname.replace(/^www\./, ''); } catch (e) { /* ignore */ }
-  var finalImage = img ? img.url : (ex.image || '');
+  var finalImage = img ? img.url : (ex.image ? bzUpgradeImage_(ex.image) : '');
   var finalStatus = opts.status || 'published';
   if (!opts.skipImages && !finalImage && finalStatus === 'published') finalStatus = 'draft'; // no picture -> never posted live
   var row = bzCreateArticle_({
@@ -659,6 +668,7 @@ function bzDispatch_(p) {
         }
       };
     case 'getArticles': return bzGetArticles_(p);
+    case 'getCounts': return bzGetCounts_(p);
     case 'getArticle': {
       var t = bzReadTable_('articles');
       var row = bzArticleByIdOrCode_(t, p.id || p.short_code || p.code);
