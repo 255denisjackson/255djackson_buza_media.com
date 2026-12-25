@@ -161,6 +161,7 @@ details{margin-top:1rem}summary{cursor:pointer;font-weight:600;color:var(--blue)
       <p class="muted">When ON, new articles are posted to Facebook/Instagram automatically (the same switch as the main site's Admin).</p>
       <div class="actions"><button class="btn" id="btn-autopost-toggle">…</button>
       <button class="btn sec" id="btn-post-due">Post due articles now</button>
+      <button class="btn sec" id="btn-meta-test">Test Meta token</button>
       <button class="btn sec" id="btn-triggers">⏰ Install auto triggers</button>
       <button class="btn sec" id="btn-post-videos">Post due videos now</button></div>
     </div>
@@ -389,11 +390,12 @@ function loadSettings(){
 }
 $('btn-autopost-toggle').onclick=function(){
   B.getSettingsAll().then(function(r){
-    var cur=(r.settings||{}).social_auto_paused===true;
+    var pv=(r.settings||{}).social_auto_paused; var cur=(pv===true||pv===1||pv==='1');
     return B.setSetting('social_auto_paused',!cur,false).then(function(){ msg(cur?'Auto-posting resumed.':'Auto-posting paused.',true); loadSettings(); });
   }).catch(function(x){ msg(x.message); });
 };
 $('btn-post-due').onclick=function(){ busy($('btn-post-due'),true); B.autoPostDue().then(function(r){ busy($('btn-post-due'),false); msg('Processed: '+JSON.stringify(r.processed||r),true); loadQueues(); }).catch(function(x){busy($('btn-post-due'),false);msg(x.message)}); };
+$('btn-meta-test').onclick=function(){ busy($('btn-meta-test'),true); B.socialStatus().then(function(r){ busy($('btn-meta-test'),false); if(r.error&&!(r.platforms&&Object.keys(r.platforms).length)){msg(r.error);return;} var f=(r.platforms||{}).facebook||{}, ig=(r.platforms||{}).instagram||{}; msg('Meta token: '+(r.configured?'configured':'MISSING')+'. Facebook: '+(f.ok?('OK - '+f.name):('FAILED - '+(f.error||'not configured')))+'. Instagram: '+(ig.ok?('OK - @'+ig.username):('FAILED - '+(ig.error||'not configured')))+'. Auto-posting '+(r.paused?'is PAUSED.':'is ON.'), !!(f.ok||ig.ok)); }).catch(function(x){busy($('btn-meta-test'),false);msg(x.message)}); };
 $('btn-triggers').onclick=function(){ busy($('btn-triggers'),true); B.installTriggers().then(function(r){ busy($('btn-triggers'),false); if(r.error){msg(r.error);return;} msg('Auto triggers installed: '+((r.triggers||[]).join(', '))+'. News search/download every 3 hours, social auto-post hourly, video posting every 5 minutes.',true); }).catch(function(x){busy($('btn-triggers'),false);msg(x.message)}); };
 $('btn-post-videos').onclick=function(){ busy($('btn-post-videos'),true); B.videoQueuePoster({}).then(function(r){ busy($('btn-post-videos'),false); msg('Video queue run done.',true); loadQueues(); }).catch(function(x){busy($('btn-post-videos'),false);msg(x.message)}); };
 $('btn-links').onclick=function(){

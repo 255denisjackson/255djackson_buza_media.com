@@ -146,6 +146,7 @@
     sportsStreams: function () { return call('sportsStreams', {}, {}); },
     sportsStreamSet: function (matchId, league, url, remove) { return call('sportsStreamSet', { match_id: matchId, league: league || '', url: url || '', remove: remove ? '1' : '' }, { admin: true }); },
     socialPoster: function (articleId) { return call('socialPoster', { article_id: articleId }, { admin: true, timeoutMs: 180000 }); },
+    socialStatus: function () { return call('socialStatus', {}, { admin: true, timeoutMs: 60000 }); },
     socialPostImage: function (imageUrl, caption) { return call('socialPostImage', { image_url: imageUrl, caption: caption }, { admin: true, timeoutMs: 180000 }); },
     socialPostVideo: function (sub, o) { o = o || {}; o.subaction = sub; return call('socialPostVideo', o, { admin: true, timeoutMs: 180000 }); },
     videoQueuePoster: function (o) { return call('videoQueuePoster', o || {}, { admin: true, timeoutMs: 300000 }); },

@@ -1053,6 +1053,7 @@ function bzDispatch_(p) {
     case 'scheduleYoutube': return bzScheduleYoutube_(p);
     case 'prepareVideoUpload': return bzPrepareVideoUpload_(p);
     case 'socialPoster': return bzSocialPostArticle_(p);
+    case 'socialStatus': return bzMetaStatus_(p);
     case 'socialPostImage': return bzSocialPostImage_(p);
     case 'socialPostVideo': return bzSocialPostVideo_(p);
     case 'videoQueuePoster': return bzVideoQueuePoster_(p);
