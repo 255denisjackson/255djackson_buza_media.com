@@ -2416,6 +2416,9 @@ function hideSports(){try{spStopPlayer(true);}catch(e){}
   document.querySelectorAll('.cat-tab').forEach(t=>{t.classList.toggle('active',(t.getAttribute('onclick')||'').indexOf("'"+currentCat+"'")>-1);});
 }
 async function spFetch(date){
+  if(window.BUZA_SHEET_API_URL&&window.BuzaSheets&&BuzaSheets.sportsScores){
+    try{const r=await BuzaSheets.sportsScores(date.replace(/-/g,''));if(r&&r.matches)return r;}catch(e){} // Sheet sports centre (ESPN via Apps Script)
+  }
   const r=await fetch(`${SP_API}?action=scores&date=${date.replace(/-/g,'')}`);
   if(!r.ok)throw new Error('http '+r.status);
   return await r.json();
@@ -2501,7 +2504,7 @@ async function spLoadTable(silent){
     if(Array.isArray(SP.cup[lg]))delete SP.cup[lg];
     if(!SP.cup[lg]||silent){
       if(!SP.cup[lg])spRenderTable(null);
-      try{const r=await fetch(`${SP_API}?action=bracket&league=${encodeURIComponent(lg)}`);const d=r.ok?await r.json():null;if(d&&d.rounds)SP.cup[lg]=d;}catch(e){}
+      try{let d=null;if(window.BUZA_SHEET_API_URL&&window.BuzaSheets&&BuzaSheets.sportsBracket){try{d=await BuzaSheets.sportsBracket(lg);}catch(e){}}if(!d||!d.rounds){const r=await fetch(`${SP_API}?action=bracket&league=${encodeURIComponent(lg)}`);d=r.ok?await r.json():null;}if(d&&d.rounds)SP.cup[lg]=d;}catch(e){}
       if(!SP.cup[lg])SP.cup[lg]={rounds:[],currentKey:''};
     }
     if(lg===SP.tLeague)spRenderTable(null);
@@ -2509,7 +2512,7 @@ async function spLoadTable(silent){
   }
   if(!SP.stand[lg]||silent){
     if(!SP.stand[lg])spRenderTable(null);
-    try{const r=await fetch(`${SP_API}?action=standings&league=${encodeURIComponent(lg)}`);{const d=r.ok?await r.json():null;if(d&&(d.rows||[]).length||!SP.stand[lg])SP.stand[lg]=d||{rows:[]};}}catch(e){if(!SP.stand[lg])SP.stand[lg]={rows:[]};}
+    try{let d=null;if(window.BUZA_SHEET_API_URL&&window.BuzaSheets&&BuzaSheets.sportsStandings){try{const rr=await BuzaSheets.sportsStandings(lg);if(rr&&(rr.rows||[]).length)d=rr;}catch(e){}}if(!d){const r=await fetch(`${SP_API}?action=standings&league=${encodeURIComponent(lg)}`);d=r.ok?await r.json():null;}if(d&&(d.rows||[]).length||!SP.stand[lg])SP.stand[lg]=d||{rows:[]};}catch(e){if(!SP.stand[lg])SP.stand[lg]={rows:[]};}
   }
   if(lg===SP.tLeague)spRenderTable(SP.stand[lg]);
   spSave();
@@ -2519,7 +2522,7 @@ const SP_STATS_API=SP_API.replace('live-scores','live-stats');
 function spSetView(v){SP.tView=v;if(v==='stats')spLoadStats();spRenderTable(SP.stand[SP.tLeague]||null);}
 async function spLoadStats(){
   const lg=SP.tLeague;if(SP.stats[lg]&&Date.now()-(SP.stats[lg]._t||0)<300000)return;
-  try{const r=await fetch(`${SP_STATS_API}?league=${encodeURIComponent(lg)}`);const d=r.ok?await r.json():null;SP.stats[lg]=d&&!d.error?d:{error:1};}catch(e){SP.stats[lg]={error:1};}
+  try{let d=null;if(window.BUZA_SHEET_API_URL&&window.BuzaSheets&&BuzaSheets.sportsStats){try{const rr=await BuzaSheets.sportsStats(lg);if(rr&&!rr.error&&(rr.goals||[]).length)d=rr;}catch(e){}}if(!d){const r=await fetch(`${SP_STATS_API}?league=${encodeURIComponent(lg)}`);d=r.ok?await r.json():null;}SP.stats[lg]=d&&!d.error?d:{error:1};}catch(e){SP.stats[lg]={error:1};}
   SP.stats[lg]._t=Date.now();
   if(lg===SP.tLeague&&SP.tView==='stats')spRenderTable(SP.stand[lg]||null);
 }
@@ -2702,8 +2705,10 @@ SP.md=SP.md||{};
 function spFindMatch(id){return SP.matches.find(x=>x.id===id)||Object.values(SP.cup||{}).flatMap(d=>(d&&d.rounds||[]).flatMap(r=>r.matches)).find(x=>x.id===id);}
 async function spMatchData(m){
   const c=SP.md[m.id];if(c&&Date.now()-c.t<30000)return c.d;
-  const r=await fetch(`${SP_MATCH_API}?league=${encodeURIComponent(m.league)}&id=${encodeURIComponent(m.id)}`);
-  const d=r.ok?await r.json():null;if(!d||d.error)throw new Error('details are not available yet');
+  let d=null;
+  if(window.BUZA_SHEET_API_URL&&window.BuzaSheets&&BuzaSheets.sportsMatch){try{d=await BuzaSheets.sportsMatch(m.league,m.id);}catch(e){}}
+  if(!d||d.error){try{const r=await fetch(`${SP_MATCH_API}?league=${encodeURIComponent(m.league)}&id=${encodeURIComponent(m.id)}`);d=r.ok?await r.json():null;}catch(e){}}
+  if(!d||d.error)throw new Error('details are not available yet');
   SP.md[m.id]={t:Date.now(),d};return d;
 }
 const spHex=h=>{h=String(h||'#2065fe').replace('#','');if(h.length===3)h=h.split('').map(x=>x+x).join('');const n=parseInt(h,16)||0;return[(n>>16)&255,(n>>8)&255,n&255];};
@@ -2934,7 +2939,10 @@ async function spMatchView(ev,id,kind,btn){
 const SP_STREAM_LG=['uefa.champions','caf.champions','caf.confed','esp.1'];
 SP.streams=SP.streams||{};
 async function spLoadStreams(){
-  try{const {data,error}=await sb.from('match_streams').select('match_id,url,note');if(error)return;const o={};(data||[]).forEach(r=>{o[r.match_id]=r;});
+  try{let rows=null;
+    if(window.BUZA_SHEET_API_URL&&window.BuzaSheets&&BuzaSheets.sportsStreams){try{const r=await BuzaSheets.sportsStreams();if(r&&r.streams)rows=r.streams;}catch(e){}}
+    if(!rows){const {data,error}=await sb.from('match_streams').select('match_id,url,note');if(error)return;rows=data;}
+    const o={};(rows||[]).forEach(r=>{o[r.match_id]=r;});
     const a=Object.keys(o).sort().join(),b=Object.keys(SP.streams).sort().join();SP.streams=o;if(a!==b&&SP.loaded)spRenderAll();}catch(e){}
 }
 function spStreamKind(raw){
@@ -2995,11 +3003,11 @@ function spStreamForm(ev,id,btn){
     const k=spStreamKind(raw);if(!k){if(typeof showToast==='function')showToast('The link must start with https://','error');return;}
     const m=spFindMatch(id);
     const mm=raw.match(/<iframe[^>]+src=["']([^"']+)["']/i);const url=mm?mm[1]:raw;
-    const {error}=await sb.from('match_streams').upsert({match_id:id,league:m?m.league:'',url,updated_at:new Date().toISOString()});
+    let error=null;if(window.BUZA_SHEET_API_URL&&window.BuzaSheets&&BuzaSheets.sportsStreamSet){try{const rr=await BuzaSheets.sportsStreamSet(id,m?m.league:'',url,false);if(rr&&rr.error)error={message:rr.error};}catch(e){error={message:String(e&&e.message||e)};}}else{const q=await sb.from('match_streams').upsert({match_id:id,league:m?m.league:'',url,updated_at:new Date().toISOString()});error=q.error;}
     if(error){if(typeof showToast==='function')showToast('Could not save: '+error.message,'error');return;}
     SP.streams[id]={match_id:id,url};if(typeof showToast==='function')showToast('Stream link saved. Viewers now see "Watch Live".','success');spRenderAll();
   };
-  if(del)del.onclick=async()=>{const {error}=await sb.from('match_streams').delete().eq('match_id',id);if(error){if(typeof showToast==='function')showToast('Could not remove: '+error.message,'error');return;}delete SP.streams[id];if(typeof showToast==='function')showToast('Stream link removed.','success');spRenderAll();};
+  if(del)del.onclick=async()=>{let error=null;if(window.BUZA_SHEET_API_URL&&window.BuzaSheets&&BuzaSheets.sportsStreamSet){try{const rr=await BuzaSheets.sportsStreamSet(id,'','',true);if(rr&&rr.error)error={message:rr.error};}catch(e){error={message:String(e&&e.message||e)};}}else{const q=await sb.from('match_streams').delete().eq('match_id',id);error=q.error;}if(error){if(typeof showToast==='function')showToast('Could not remove: '+error.message,'error');return;}delete SP.streams[id];if(typeof showToast==='function')showToast('Stream link removed.','success');spRenderAll();};
   acts.appendChild(f);f.querySelector('input').focus();
 }
 /* ---- official highlights (league YouTube channels) for finished matches ---- */
@@ -3011,7 +3019,10 @@ async function spLoadHighlights(){
   if(!todo.length)return;
   todo.forEach(m=>{SP.hlT[m.id]=now;});
   const q=todo.map(m=>'m='+encodeURIComponent([m.id,m.league,m.home.full||m.home.name,m.away.full||m.away.name,m.date].join('|'))).join('&');
-  try{const r=await fetch(`${SP_API.replace('live-scores','live-highlights')}?${q}`);if(!r.ok)return;const d=await r.json();let n=0;
+  try{let d=null;
+    if(window.BUZA_SHEET_API_URL&&window.BuzaSheets&&BuzaSheets.sportsHighlights){try{d=await BuzaSheets.sportsHighlights(todo.map(m=>[m.id,m.league,m.home.full||m.home.name,m.away.full||m.away.name,m.date]));}catch(e){}}
+    if(!d){const r=await fetch(`${SP_API.replace('live-scores','live-highlights')}?${q}`);if(!r.ok)return;d=await r.json();}
+    let n=0;
     todo.forEach(m=>{const v=d[m.id];if(v&&v.v){SP.hl[m.id]=v;n++;}});
     if(n)spRenderAll();}catch(e){}
 }
@@ -3023,7 +3034,9 @@ function spActs(m){
 const SP_IMG={};
 async function spLoadImg(url){
   if(!url)return null;if(SP_IMG[url]!==undefined)return SP_IMG[url];
-  let bm=null;try{const r=await fetch(`${SP_API}?action=img&u=${encodeURIComponent(url)}`);if(r.ok)bm=await createImageBitmap(await r.blob());}catch(e){}
+  let bm=null;
+  try{const r=await fetch(url);if(r.ok)bm=await createImageBitmap(await r.blob());}catch(e){} // direct (ESPN crest CDN sends CORS headers)
+  if(!bm){try{const r=await fetch(`${SP_API}?action=img&u=${encodeURIComponent(url)}`);if(r.ok)bm=await createImageBitmap(await r.blob());}catch(e){}}
   SP_IMG[url]=bm;return bm;
 }
 function spStatus(m){

@@ -19,7 +19,7 @@
 var SHEET_ID_FALLBACK = '1RmkKLhoLsOVyeiyo2hgVT0tjp7DjuKyTDl51dLhUQmA'; // Buza Media — Database (Excel)
 var PUBLIC_ACTIONS = {
   health: 1, getArticles: 1, getArticle: 1, getCounts: 1, categories: 1, getSettings: 1,
-  searchNews: 1, searchYoutube: 1, liveScores: 1, recordView: 1, toggleLike: 1,
+  searchNews: 1, searchYoutube: 1, liveScores: 1, sportsScores: 1, sportsStandings: 1, sportsStats: 1, sportsBracket: 1, sportsMatch: 1, sportsHighlights: 1, sportsStreams: 1, recordView: 1, toggleLike: 1,
   savePushSubscription: 1, deletePushSubscription: 1, translateEn: 1, makeJoke: 1, share: 1,
   adminChallenge: 1, adminLogin: 1, setupAdmin: 1, adminMe: 1, adminLogout: 1
 };
@@ -603,20 +603,298 @@ function bzShare_(article) {
     }
   };
 }
-function bzLiveScores_() {
-  // Free sports scores (TheSportsDB). Leagues: 4328 EPL, 4335 LaLiga, 4331 Serie A, 4334 Bundesliga, 4332 Ligue 1, 5025 NBC PL TZ-ish.
-  var leagues = [4328, 4335, 4331, 4334, 4332];
-  var out = [];
-  leagues.forEach(function (l) {
-    try {
-      var r = UrlFetchApp.fetch('https://www.thesportsdb.com/api/v1/json/3/livescore.php?l=' + l + '&s=Soccer', { muteHttpExceptions: true });
-      var j = JSON.parse(r.getContentText());
-      (j.events || []).forEach(function (e) {
-        out.push({ league: e.strLeague, home: e.strHomeTeam, away: e.strAwayTeam, homeScore: e.intHomeScore, awayScore: e.intAwayScore, status: e.strStatus, minute: e.strProgress || '', time: e.strTimestamp || e.dateEvent });
-      });
-    } catch (e) { /* next league */ }
+function bzLiveScores_() { return bzSportsScores_({}); } // legacy alias (was TheSportsDB)
+
+/* ---------------- sports centre (ESPN public data, no key needed) ----------------
+   The website sports section used to call Supabase edge functions
+   (live-scores/live-stats/live-match/live-highlights) which no longer exist.
+   These actions return exactly the shapes the sports UI expects.            */
+var BZ_SPORTS_LEAGUES_ = {
+  'eng.1': 'Premier League', 'esp.1': 'LaLiga', 'ger.1': 'Bundesliga', 'fra.1': 'Ligue 1',
+  'uefa.champions': 'Champions League', 'uefa.europa': 'Europa League',
+  'caf.champions': 'CAF CL', 'caf.confed': 'CAF Confed',
+  'eng.league_cup': 'Carabao Cup', 'eng.fa': 'FA Cup',
+  'uefa.nations': 'Nations League', 'caf.nations_qual': 'AFCON Qualifiers', 'fifa.friendly': 'Friendlies'
+};
+function bzSpCacheGet_(k) { try { return CacheService.getScriptCache().get(k); } catch (e) { return null; } }
+function bzSpCacheSet_(k, v, ttl) { try { CacheService.getScriptCache().put(k, v, ttl); } catch (e) { /* ignore */ } }
+function bzTodayYmd_() { var e = new Date(Date.now() + 3 * 3600e3); return '' + e.getUTCFullYear() + ('0' + (e.getUTCMonth() + 1)).slice(-2) + ('0' + e.getUTCDate()).slice(-2); }
+function bzEspnGet_(url) {
+  try {
+    var r = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36' } });
+    if (r.getResponseCode() < 200 || r.getResponseCode() >= 300) return null;
+    return JSON.parse(r.getContentText());
+  } catch (e) { return null; }
+}
+function bzSportsMapEvent_(ev, slug, lname) {
+  var comp = (ev.competitions || [])[0] || {};
+  var home = null, away = null;
+  (comp.competitors || []).forEach(function (c) { if (c.homeAway === 'home') home = c; else if (c.homeAway === 'away') away = c; });
+  if (!home) home = (comp.competitors || [])[0] || {};
+  if (!away) away = (comp.competitors || [])[1] || {};
+  function tm(c) {
+    var tt = c.team || {};
+    return { name: tt.displayName || tt.name || tt.shortDisplayName || '?', full: tt.name || tt.displayName || '',
+      abbr: tt.abbreviation || '', logo: tt.logo || '', id: String(tt.id || c.id || ''),
+      score: (c.score == null || c.score === '' || c.score === 'null') ? null : (parseInt(c.score, 10) || 0), winner: !!c.winner };
+  }
+  var st = (comp.status && comp.status.type) || (ev.status && ev.status.type) || {};
+  var homeId = String((home.team || {}).id || home.id || '');
+  var goals = [];
+  (comp.details || []).forEach(function (dl) {
+    if (!dl.scoringPlay) return;
+    var txt = String((dl.type && dl.type.text) || '');
+    if (!/goal|penal/i.test(txt)) return;
+    var ath = (dl.athletesInvolved || [])[0] || {};
+    goals.push({ team: String((dl.team || {}).id) === homeId ? 'home' : 'away',
+      player: ath.displayName || ath.shortName || 'Goal', min: (dl.clock && dl.clock.displayValue) || '',
+      og: !!dl.ownGoal, pen: !!dl.penaltyKick });
   });
-  return { matches: out };
+  return { id: String(ev.id), league: slug, leagueName: lname || slug,
+    state: st.state || 'pre', date: ev.date || comp.date || '',
+    home: tm(home), away: tm(away),
+    detail: st.detail || '', clock: (comp.status && comp.status.displayClock) || st.shortDetail || '',
+    venue: (comp.venue && comp.venue.fullName) || '', goals: goals };
+}
+function bzSportsScores_(p) {
+  p = p || {};
+  var date = String(p.date || '').replace(/[^0-9]/g, '');
+  if (date.length !== 8) date = bzTodayYmd_();
+  var slugs = p.league ? [String(p.league)] : Object.keys(BZ_SPORTS_LEAGUES_);
+  var out = [];
+  slugs.forEach(function (slug) {
+    var ck = 'spSc_' + slug + '_' + date;
+    var hit = bzSpCacheGet_(ck);
+    if (hit) { try { out = out.concat(JSON.parse(hit)); return; } catch (e) { hit = null; } }
+    var j = bzEspnGet_('https://site.api.espn.com/apis/site/v2/sports/soccer/' + slug + '/scoreboard?dates=' + date);
+    var ms = [];
+    if (j && j.events) j.events.forEach(function (ev) { ms.push(bzSportsMapEvent_(ev, slug, BZ_SPORTS_LEAGUES_[slug])); });
+    if (ms.length) bzSpCacheSet_(ck, JSON.stringify(ms), 45); // live polls every 30s share one fetch
+    out = out.concat(ms);
+  });
+  out.sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
+  return { matches: out, updated: bzNowISO_() };
+}
+function bzSportsStandings_(p) {
+  var slug = String((p && p.league) || 'eng.1');
+  var ck = 'spSt_' + slug;
+  var hit = bzSpCacheGet_(ck);
+  if (hit) { try { return JSON.parse(hit); } catch (e) { hit = null; } }
+  var now = new Date(Date.now() + 3 * 3600e3);
+  var season = now.getUTCMonth() >= 5 ? now.getUTCFullYear() : now.getUTCFullYear() - 1;
+  var root = bzEspnGet_('https://site.web.api.espn.com/apis/v2/sports/soccer/' + slug + '/standings?season=' + season)
+    || bzEspnGet_('https://site.api.espn.com/apis/site/v2/sports/soccer/' + slug + '/standings?season=' + season);
+  var rows = [];
+  function entriesOf(node) { if (!node) return null; if (node.standings && node.standings.entries) return node.standings.entries; if (node.entries) return node.entries; return null; }
+  var groups = [];
+  if (root && root.children) root.children.forEach(function (ch) { var e = entriesOf(ch); if (e) groups.push({ name: ch.name || ch.abbreviation || '', entries: e }); });
+  if (!groups.length) { var e0 = entriesOf(root); if (e0) groups.push({ name: (root && root.name) || '', entries: e0 }); }
+  groups.forEach(function (g) {
+    g.entries.forEach(function (en) {
+      var s = {};
+      (en.stats || []).forEach(function (x) { s[x.name] = (typeof x.value === 'number') ? x.value : (parseFloat(x.displayValue != null ? x.displayValue : x.value) || 0); });
+      var tt = en.team || {};
+      rows.push({ rank: Math.round(s.rank || 0), group: g.name,
+        team: tt.displayName || tt.name || '?', logo: (tt.logos && tt.logos[0] && tt.logos[0].href) || tt.logo || '',
+        p: Math.round(s.gamesPlayed || 0), w: Math.round(s.wins || 0), d: Math.round(s.ties || 0), l: Math.round(s.losses || 0),
+        gf: Math.round(s.pointsFor || 0), ga: Math.round(s.pointsAgainst || 0), gd: Math.round(s.pointDifferential || 0), pts: Math.round(s.points || 0) });
+    });
+  });
+  rows.sort(function (a, b) { return String(a.group).localeCompare(String(b.group)) || (a.rank - b.rank); });
+  rows.forEach(function (r, idx) { if (!r.rank) r.rank = idx + 1; });
+  var res = { name: (root && root.name) || BZ_SPORTS_LEAGUES_[slug] || slug, rows: rows };
+  if (rows.length) bzSpCacheSet_(ck, JSON.stringify(res), 600);
+  return res;
+}
+function bzSportsStats_(p) {
+  // Top scorers / assists / cards computed from ESPN scoreboard details (cached 30 min).
+  var slug = String((p && p.league) || 'eng.1');
+  var ck = 'spStats_' + slug;
+  var hit = bzSpCacheGet_(ck);
+  if (hit) { try { return JSON.parse(hit); } catch (e) { hit = null; } }
+  var res = { goals: [], assists: [], yellow: [], red: [] };
+  var today = bzTodayYmd_();
+  var first = bzEspnGet_('https://site.api.espn.com/apis/site/v2/sports/soccer/' + slug + '/scoreboard?dates=' + today);
+  if (!first) return res;
+  var cal = (first.leagues && first.leagues[0] && first.leagues[0].calendar) || [];
+  var days = [];
+  cal.forEach(function (d) { var ds = String(d).slice(0, 10).replace(/-/g, ''); if (/^\d{8}$/.test(ds)) days.push(ds); });
+  days = days.filter(function (d) { return d <= today; }).slice(-30);
+  var T = {}, G = {}, A = {}, Y = {}, R = {}, deadline = Date.now() + 240000;
+  function bump(map, name, tid) { var k = name + '|' + tid; if (!map[k]) map[k] = { name: name, tid: tid, value: 0 }; map[k].value++; }
+  days.forEach(function (ds) {
+    if (Date.now() > deadline) return;
+    var j = (ds === today) ? first : bzEspnGet_('https://site.api.espn.com/apis/site/v2/sports/soccer/' + slug + '/scoreboard?dates=' + ds);
+    if (!j || !j.events) return;
+    j.events.forEach(function (ev) {
+      var comp = (ev.competitions || [])[0] || {};
+      (comp.competitors || []).forEach(function (c) { if (c.team && c.team.id) T[String(c.team.id)] = { name: c.team.displayName || c.team.name || '', logo: c.team.logo || '' }; });
+      (comp.details || []).forEach(function (dt) {
+        var ath = (dt.athletesInvolved || [])[0] || {};
+        if (!ath.displayName) return;
+        var tid = String((dt.team || {}).id || '');
+        var txt = String((dt.type && dt.type.text) || '');
+        if (dt.scoringPlay && /goal|penal/i.test(txt) && !dt.ownGoal) {
+          bump(G, ath.displayName, tid);
+          var a2 = (dt.athletesInvolved || [])[1];
+          if (a2 && a2.displayName) bump(A, a2.displayName, tid);
+        }
+        if (dt.yellowCard) bump(Y, ath.displayName, tid);
+        if (dt.redCard) bump(R, ath.displayName, tid);
+      });
+    });
+  });
+  function top(map) {
+    return Object.keys(map).map(function (k) { var v = map[k]; var t = T[v.tid] || { name: '', logo: '' }; return { name: v.name, team: t.name, logo: t.logo, value: v.value }; })
+      .sort(function (a, b) { return b.value - a.value; }).slice(0, 20);
+  }
+  res = { goals: top(G), assists: top(A), yellow: top(Y), red: top(R) };
+  if (res.goals.length) bzSpCacheSet_(ck, JSON.stringify(res), 1800);
+  return res;
+}
+function bzSportsBracket_(p) {
+  // FA Cup / Carabao Cup road-to-the-final, assembled from ESPN round windows + daily scoreboards.
+  var slug = String((p && p.league) || 'eng.fa');
+  var ck = 'spBk_' + slug;
+  var hit = bzSpCacheGet_(ck);
+  if (hit) { try { return JSON.parse(hit); } catch (e) { hit = null; } }
+  var probe = bzEspnGet_('https://site.api.espn.com/apis/site/v2/sports/soccer/' + slug + '/scoreboard?dates=' + bzTodayYmd_());
+  if (!probe) return { rounds: [], currentKey: '' };
+  var lg = (probe.leagues || [])[0] || {};
+  var entries = [];
+  (lg.calendar || []).forEach(function (c) { if (c && c.entries) c.entries.forEach(function (e) { entries.push(e); }); });
+  if (!entries.length) return { rounds: [], currentKey: '' };
+  var EXPECTED = { 'First Round': 40, 'Second Round': 20, 'Third Round': 32, 'Fourth Round': 16, 'Fifth Round': 8, 'Quarterfinals': 4, 'Quarterfinal': 4, 'Semifinals': 2, 'Final': 1, 'Finals': 2, 'First Preliminary Round': 16, 'Second Preliminary Round': 16, 'Group': 48, 'Round of 16': 8, 'Playoff Round': 8 };
+  var rounds = [], seenEv = {}, deadline = Date.now() + 240000;
+  entries.forEach(function (en) {
+    var d0 = Date.parse(String(en.startDate || '').slice(0, 10) + 'T00:00:00Z');
+    var d1 = Date.parse(String(en.endDate || '').slice(0, 10) + 'T00:00:00Z');
+    var ms = [];
+    if (!isNaN(d0) && !isNaN(d1)) {
+      for (var t = d0; t <= d1 && Date.now() < deadline; t += 86400000) {
+        var ds = new Date(t).toISOString().slice(0, 10).replace(/-/g, '');
+        var j = bzEspnGet_('https://site.api.espn.com/apis/site/v2/sports/soccer/' + slug + '/scoreboard?dates=' + ds);
+        if (!j || !j.events) continue;
+        j.events.forEach(function (ev) {
+          if (seenEv[ev.id]) return; seenEv[ev.id] = 1;
+          ms.push(bzSportsMapEvent_(ev, slug, BZ_SPORTS_LEAGUES_[slug]));
+        });
+      }
+    }
+    ms.sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
+    rounds.push({ key: String(en.value || (rounds.length + 1)), label: en.label || '', detail: en.detail || '', expected: EXPECTED[en.label] || ms.length, matches: ms });
+  });
+  var cur = '';
+  rounds.forEach(function (r) { if (!cur && r.matches.some(function (m) { return m.state === 'in'; })) cur = r.key; });
+  if (!cur) for (var i = rounds.length - 1; i >= 0; i--) { if (rounds[i].matches.some(function (m) { return m.state === 'post'; })) { cur = rounds[i].key; break; } }
+  if (!cur) for (var i2 = 0; i2 < rounds.length; i2++) { if (rounds[i2].matches.length) { cur = rounds[i2].key; break; } }
+  var res = { rounds: rounds, currentKey: cur };
+  if (rounds.some(function (r) { return r.matches.length; })) bzSpCacheSet_(ck, JSON.stringify(res), 600);
+  return res;
+}
+function bzSportsMatch_(p) {
+  // Line-ups + team statistics for one match (ESPN summary endpoint).
+  var slug = String((p && p.league) || 'eng.1'), id = String((p && p.id) || '');
+  if (!id) return { error: 'id required' };
+  var ck = 'spMd_' + slug + '_' + id;
+  var hit = bzSpCacheGet_(ck);
+  if (hit) { try { return JSON.parse(hit); } catch (e) { hit = null; } }
+  var j = bzEspnGet_('https://site.api.espn.com/apis/site/v2/sports/soccer/' + slug + '/summary?event=' + encodeURIComponent(id));
+  if (!j) return { error: 'details are not available yet' };
+  var teams = {};
+  ((j.boxscore || {}).teams || []).forEach(function (t) {
+    var tm = t.team || {}, sm = {};
+    (t.statistics || []).forEach(function (s) { sm[s.name] = s.displayValue; });
+    teams[String(tm.id)] = { name: tm.displayName || tm.name || '', color: tm.color || '', logo: (tm.logos && tm.logos[0] && tm.logos[0].href) || tm.logo || '', statsMap: sm };
+  });
+  var goalsByAth = {};
+  function scanDetails(list) {
+    (list || []).forEach(function (dl) {
+      if (!dl.scoringPlay || dl.ownGoal) return;
+      if (!/goal|penal/i.test(String((dl.type || {}).text || ''))) return;
+      var a0 = (dl.athletesInvolved || [])[0];
+      if (a0 && a0.id) goalsByAth[String(a0.id)] = (goalsByAth[String(a0.id)] || 0) + 1;
+    });
+  }
+  scanDetails(j.details);
+  (((j.header || {}).competitions || [])).forEach(function (c) { scanDetails(c.details); });
+  function side(rs) {
+    rs = rs || {};
+    var tm = rs.team || {};
+    var base = teams[String(tm.id)] || { name: tm.displayName || tm.name || '', color: tm.color || '', logo: '', statsMap: {} };
+    var starters = [], subs = [];
+    (rs.roster || []).forEach(function (r, idx) {
+      var ath = r.athlete || {};
+      var entry = { n: parseInt(ath.jersey, 10) || '', name: ath.shortName || ath.displayName || '', full: ath.displayName || ath.shortName || '',
+        pos: (ath.position && ath.position.abbreviation) || '', place: idx,
+        g: goalsByAth[String(ath.id)] || 0, yc: r.yellowCard ? 1 : 0, rc: r.redCard ? 1 : 0,
+        out: !!r.subbedOut, in: !!r.subbedIn };
+      if (r.starter) starters.push(entry); else subs.push(entry);
+    });
+    return { name: base.name, color: base.color, logo: base.logo, formation: String(rs.formation || ''), starters: starters, subs: subs, _stats: base.statsMap || {} };
+  }
+  var rosters = j.rosters || [];
+  var H = side(rosters.filter(function (r) { return r.homeAway === 'home'; })[0] || rosters[0] || {});
+  var A = side(rosters.filter(function (r) { return r.homeAway === 'away'; })[0] || rosters[1] || {});
+  var DEF = [['possessionPct', 'Possession', '%'], ['totalShots', 'Shots', ''], ['shotsOnTarget', 'Shots on Target', ''], ['wonCorners', 'Corners', ''], ['foulsCommitted', 'Fouls', ''], ['offsides', 'Offsides', ''], ['saves', 'Saves', '']];
+  var stats = [];
+  DEF.forEach(function (d) {
+    var hv = parseFloat(H._stats[d[0]]), av = parseFloat(A._stats[d[0]]);
+    if (!isNaN(hv) && !isNaN(av)) stats.push({ label: d[1], home: hv, away: av, unit: d[2] });
+  });
+  var score = { home: 0, away: 0 };
+  var comp0 = ((j.header || {}).competitions || [])[0] || {};
+  (comp0.competitors || []).forEach(function (c) {
+    var v = parseInt(c.score, 10) || 0;
+    if (c.homeAway === 'home') score.home = v; else if (c.homeAway === 'away') score.away = v;
+  });
+  var res = { home: { name: H.name, color: H.color, logo: H.logo, formation: H.formation, starters: H.starters, subs: H.subs },
+    away: { name: A.name, color: A.color, logo: A.logo, formation: A.formation, starters: A.starters, subs: A.subs },
+    score: score, stats: stats, venue: (j.gameInfo && j.gameInfo.venue && j.gameInfo.venue.fullName) || '' };
+  bzSpCacheSet_(ck, JSON.stringify(res), 30);
+  return res;
+}
+function bzSportsHighlights_(p) {
+  // Official highlights search (YouTube). Needs GOOGLE OAuth props or YOUTUBE_API_KEY; otherwise returns {} and the site simply hides the buttons.
+  var list = [];
+  try { list = JSON.parse(String((p && p.q) || '[]')); } catch (e) { list = []; }
+  var out = {};
+  var token = '';
+  try { token = bzGoogleAccessToken_() || ''; } catch (e) { token = ''; }
+  var apiKey = bzProp_('YOUTUBE_API_KEY');
+  if (!token && !apiKey) return out;
+  (Array.isArray(list) ? list : []).slice(0, 8).forEach(function (it) {
+    var id = String(it[0] || ''), home = String(it[2] || ''), away = String(it[3] || '');
+    if (!id) return;
+    var ck = 'spHl_' + id;
+    var hit = bzSpCacheGet_(ck);
+    if (hit) { out[id] = { v: hit }; return; }
+    var url = 'https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=6&q=' + encodeURIComponent(home + ' vs ' + away + ' highlights')
+      + (token ? ('&access_token=' + encodeURIComponent(token)) : ('&key=' + encodeURIComponent(apiKey)));
+    var j = bzEspnGet_(url);
+    var items = (j && j.items) || [], pick = '';
+    var h1 = home.toLowerCase().split(' ')[0], a1 = away.toLowerCase().split(' ')[0];
+    for (var i = 0; i < items.length && !pick; i++) {
+      if (!items[i].id || !items[i].id.videoId) continue;
+      var hay = (((items[i].snippet || {}).title || '') + ' ' + ((items[i].snippet || {}).channelTitle || '')).toLowerCase();
+      if (hay.indexOf(h1) >= 0 || hay.indexOf(a1) >= 0) pick = items[i].id.videoId;
+    }
+    if (!pick && items.length && items[0].id && items[0].id.videoId) pick = items[0].id.videoId;
+    if (pick) { out[id] = { v: pick }; bzSpCacheSet_(ck, pick, 86400); }
+  });
+  return out;
+}
+function bzSportsStreams_(p) {
+  try {
+    return { streams: bzReadTable_('match_streams').rows.map(function (r) { return { match_id: String(r.match_id || ''), url: String(r.url || ''), note: String(r.note || '') }; }) };
+  } catch (e) { return { streams: [] }; }
+}
+function bzSportsStreamSet_(p) {
+  var mid = String((p && p.match_id) || '');
+  if (!mid) return { error: 'match_id required' };
+  if (p.remove === '1' || p.remove === true) { bzDeleteRow_('match_streams', 'match_id', mid); return { ok: true, removed: mid }; }
+  var row = bzUpsertRow_('match_streams', 'match_id', mid, { match_id: mid, league: String(p.league || ''), url: String(p.url || ''), note: String(p.note || ''), updated_at: bzNowISO_() });
+  return { ok: true, stream: row };
 }
 function bzSavePush_(p) {
   var t = bzFindRow_('push_subscriptions', 'endpoint', p.endpoint);
@@ -729,6 +1007,14 @@ function bzDispatch_(p) {
     case 'translateEn': return bzTranslateEn_(p.texts || p.text || p.q);
     case 'makeJoke': return bzMakeJoke_();
     case 'liveScores': return bzLiveScores_();
+    case 'sportsScores': return bzSportsScores_(p);
+    case 'sportsStandings': return bzSportsStandings_(p);
+    case 'sportsStats': return bzSportsStats_(p);
+    case 'sportsBracket': return bzSportsBracket_(p);
+    case 'sportsMatch': return bzSportsMatch_(p);
+    case 'sportsHighlights': return bzSportsHighlights_(p);
+    case 'sportsStreams': return bzSportsStreams_(p);
+    case 'sportsStreamSet': return bzSportsStreamSet_(p);
     case 'share': {
       var st = bzReadTable_('articles');
       var sr = bzArticleByIdOrCode_(st, p.id || p.short_code);
@@ -823,6 +1109,7 @@ function bzSetupTabs_() {
     admins: ['user_id', 'email', 'label', 'created_at', 'password_hash', 'salt', 'role', 'active', 'last_login_at', 'failed_logins', 'locked_until'],
     admin_sessions: ['token', 'admin_user_id', 'email', 'created_at', 'expires_at', 'last_seen_at'],
     app_secrets: ['name', 'note'],
+    match_streams: ['match_id', 'url', 'note', 'updated_at'],
     social_accounts: ['platform', 'account_ref', 'display_handle', 'collaborator_username', 'enabled', 'updated_at'],
     social_credentials: ['platform', 'access_token', 'token_expires_at', 'updated_at'],
     social_posts: ['id', 'article_id', 'platform', 'status', 'caption', 'image_url', 'image_width', 'image_height', 'external_post_id', 'attempts', 'next_retry_at', 'error', 'posted_at', 'created_at', 'updated_at'],
