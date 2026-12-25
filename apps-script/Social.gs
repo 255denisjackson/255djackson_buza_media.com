@@ -156,6 +156,24 @@ function bzPostMetaImage_(imageUrl, caption) {
   return { status: failed ? 'failed' : 'published', results: results };
 }
 
+function bzMetaStatus_(p) {
+  // Safe token check (admin only): proves the token works against the Graph API
+  // and that the configured Page / Instagram accounts are reachable - without posting.
+  var token = bzSocialToken_('facebook') || bzSocialToken_('instagram');
+  var fb = bzSocialAccount_('facebook'), ig = bzSocialAccount_('instagram');
+  var out = { configured: !!token, paused: !!bzSetting_('social_auto_paused'), platforms: {} };
+  if (!token) { out.error = 'No META_ACCESS_TOKEN Script Property (and no token in the social_credentials tab).'; return out; }
+  if (fb && fb.account_ref) {
+    var j = bzHttpJsonGet_(BZ_GRAPH + '/' + fb.account_ref + '?fields=id,name,instagram_business_account{id,username}&access_token=' + encodeURIComponent(token));
+    out.platforms.facebook = j.error ? { ok: false, error: bzGraphErr_(j) } : { ok: true, id: String(j.id || fb.account_ref), name: j.name || '', instagram_business_account: (j.instagram_business_account && j.instagram_business_account.id) || '' };
+  }
+  if (ig && ig.account_ref) {
+    var g = bzHttpJsonGet_(BZ_GRAPH + '/' + ig.account_ref + '?fields=id,username,name&access_token=' + encodeURIComponent(token));
+    out.platforms.instagram = g.error ? { ok: false, error: bzGraphErr_(g) } : { ok: true, id: String(g.id || ig.account_ref), username: g.username || '', name: g.name || '' };
+  }
+  return out;
+}
+
 /* ---------------- YouTube ---------------- */
 function bzGoogleAccessToken_() {
   var id = bzProp_('GOOGLE_CLIENT_ID'), secret = bzProp_('GOOGLE_CLIENT_SECRET'), rt = bzProp_('GOOGLE_REFRESH_TOKEN');
