@@ -293,6 +293,8 @@ function bzReleaseJobLock_(name) { bzUpsertRow_('job_locks', 'name', name, { loc
 function bzEnqueueAutoPost_(articleId, platform) {
   try {
     if (bzSetting_('social_auto_paused')) return false;
+    var art = bzArticleByIdOrCode_(bzReadTable_('articles'), articleId);
+    if (!art || !String(art.image_url || '').trim()) { bzLog_('info', 'autoPost', 'not queued (no picture): ' + articleId); return false; }
     bzAppendRow_('auto_post_queue', { id: bzNewId_(), article_id: articleId, platform: platform || 'facebook,instagram', action: 'post_article', status: 'queued', external_id: '', error: '', scheduled_at: bzNowISO_(), posted_at: '', created_at: bzNowISO_() });
     return true;
   } catch (e) { return false; }
@@ -305,9 +307,9 @@ function bzFetchTrending_(opts) {
   var deadline = started + 4 * 60 * 1000; // Apps Script runs max ~6 minutes
   var runId = bzNewId_();
   bzAppendRow_('trending_runs', { id: runId, started_at: bzNowISO_(), finished_at: '', status: 'running', found: 0, inserted: 0, error: '' });
-  var found = 0, inserted = 0, errors = 0, errMsgs = [], newArticles = [];
+  var found = 0, inserted = 0, errors = 0, skippedNoImage = 0, errMsgs = [], newArticles = [];
   try {
-    var sources = bzReadTable_('news_sources').rows.filter(function (s) { return s.enabled === true; });
+    var sources = bzReadTable_('news_sources').rows.filter(function (s) { return s.enabled === true && !/google\.com\/rss|bing\.com\/news/i.test(String(s.feed_url || '')); }); // Google News / Bing search feeds are never article sources
     // Today only (Tanzania time, UTC+3) — same rule as the Supabase function.
     var eat = new Date(Date.now() + 3 * 3600e3);
     var cutoff = Date.UTC(eat.getUTCFullYear(), eat.getUTCMonth(), eat.getUTCDate()) - 3 * 3600e3;
@@ -333,6 +335,7 @@ function bzFetchTrending_(opts) {
           var name = s.source || src.name;
           var snippet = (s.text || s.title).slice(0, 1500);
           var img = opts.skipImages ? null : bzBestImage_(s);
+          if (!opts.skipImages && (!img || !img.url)) { skippedNoImage++; continue; } // never post a story without a picture
           var w = img ? img.width : null, h = img ? img.height : null;
           var pub = Date.parse(s.published);
           var created = bzCreateArticle_({
@@ -357,38 +360,47 @@ function bzFetchTrending_(opts) {
   var status = errors === 0 ? 'success' : (inserted > 0 ? 'partial' : 'failed');
   bzUpdateRow_('trending_runs', 'id', runId, { finished_at: bzNowISO_(), status: status, found: found, inserted: inserted, error: errMsgs.slice(0, 5).join(' | ') });
   bzReleaseJobLock_('fetch-trending');
-  bzLog_(errors ? 'warn' : 'info', 'fetchTrending', 'found=' + found + ' inserted=' + inserted + ' errors=' + errors);
-  return { found: found, inserted: inserted, errors: errors, status: status, with_pictures: newArticles.filter(function (a) { return !!a.image_url; }).length, articles: newArticles };
+  bzLog_(errors ? 'warn' : 'info', 'fetchTrending', 'found=' + found + ' inserted=' + inserted + ' errors=' + errors + ' no_picture_skipped=' + skippedNoImage);
+  return { found: found, inserted: inserted, errors: errors, skipped_no_image: skippedNoImage, status: status, with_pictures: newArticles.filter(function (a) { return !!a.image_url; }).length, articles: newArticles };
 }
 
 /* ---------------- search news / YouTube ---------------- */
 function bzSearchNews_(q) {
+  // Search ONLY the configured direct news sources (news_sources RSS feeds).
+  // Google News / Bing search feeds are never used as article sources.
   var query = String(q || '').trim();
   if (!query) return { results: [] };
-  var enc = encodeURIComponent(query);
+  var terms = query.toLowerCase().split(/[^a-z0-9]+/).filter(function (w) { return w.length > 1; });
+  if (!terms.length) terms = [query.toLowerCase()];
   var out = [], seen = {};
-  // Search engines block unknown bot UAs from Apps Script IPs — use a browser UA.
-  var browserUA = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36' };
-  function add(list) {
+  var deadline = Date.now() + 100000; // stay well inside the ~6 minute limit
+  function add(list, sourceName) {
     (list || []).forEach(function (s) {
-      if (!s || !s.link || !s.title) return;
+      if (!s || !s.link || !s.title || out.length >= 30) return;
+      var hay = (s.title + ' ' + (s.text || '')).toLowerCase();
+      for (var ti = 0; ti < terms.length; ti++) if (hay.indexOf(terms[ti]) < 0) return;
       var k = bzNormalizeLink_(s.link);
       if (seen[k]) return; seen[k] = 1;
-      out.push({ title: s.title, url: bzUnwrapLink_(s.link), source: s.source || '', date: s.published || '', snippet: bzStripHtml_(s.text || '').slice(0, 400), image: s.image || '' });
+      var bi = null;
+      try { bi = bzBestImage_(s); } catch (e) { /* use the feed picture if any */ }
+      out.push({ title: s.title, url: bzUnwrapLink_(s.link), source: sourceName || s.source || '', date: s.published || '', snippet: bzStripHtml_(s.text || '').slice(0, 400), image: (bi && bi.url) || s.image || '' });
     });
   }
-  [
-    'https://www.bing.com/news/search?q=' + enc + '&format=rss&mkt=en-US',
-    'https://news.google.com/rss/search?q=' + enc + '&hl=en-US&gl=US&ceid=US:en&oc=5'
-  ].forEach(function (url) {
-    try {
-      var feed = bzFetchText_(url, 20000, browserUA);
-      if (feed.code >= 200 && feed.code < 300) add(bzParseFeed_(feed.text));
-    } catch (e) { /* try next engine */ }
+  var sources = bzReadTable_('news_sources').rows.filter(function (s) {
+    return s.enabled === true && !/google\.com\/rss|bing\.com\/news/i.test(String(s.feed_url || ''));
   });
-  if (!out.length) {
-    // DuckDuckGo lite HTML fallback
+  for (var si = 0; si < sources.length && out.length < 30 && Date.now() < deadline; si++) {
     try {
+      var feed = bzFetchText_(String(sources[si].feed_url));
+      if (feed.code >= 200 && feed.code < 300) add(bzParseFeed_(feed.text), sources[si].name);
+    } catch (e) { /* try next source */ }
+  }
+  out.sort(function (a, b) { return String(b.date || '').localeCompare(String(a.date || '')); });
+  if (!out.length) {
+    // DuckDuckGo lite HTML fallback (direct publisher links only)
+    var browserUA = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36' };
+    try {
+      var enc = encodeURIComponent(query);
       var html = bzFetchText_('https://lite.duckduckgo.com/lite/?q=' + enc, 20000, browserUA);
       if (html.code >= 200 && html.code < 300) {
         var snips = [], sre = /result-snippet["'][^>]*>([\s\S]*?)<\/td>/gi, sm;
@@ -406,9 +418,9 @@ function bzSearchNews_(q) {
           idx++;
         }
       }
-    } catch (e) { /* no engines left */ }
+    } catch (e) { /* no fallback left */ }
   }
-  if (!out.length) return { results: [], error: 'All search engines are blocking Apps Script right now. Try again in a few minutes.' };
+  if (!out.length) return { results: [], error: 'No matching stories in the configured news sources right now. Try other words, or paste an article URL to download it directly.' };
   return { results: out.slice(0, 30) };
 }
 
@@ -460,21 +472,22 @@ function bzDownloadArticle_(url, opts) {
   }
   var host = '';
   try { host = new URL(target).hostname.replace(/^www\./, ''); } catch (e) { /* ignore */ }
+  var finalImage = img ? img.url : (ex.image || '');
+  var finalStatus = opts.status || 'published';
+  if (!opts.skipImages && !finalImage && finalStatus === 'published') finalStatus = 'draft'; // no picture -> never posted live
   var row = bzCreateArticle_({
     title: ex.title.slice(0, 300), subtitle: (ex.subtitle || '').slice(0, 300),
     body: (ex.body || '').slice(0, 45000) + '\n\nChanzo: ' + host + ' — ' + target,
     category_id: opts.category_id || bzCategoryId_(opts.category) || 1,
     category: opts.category || bzCategoryName_(opts.category_id || bzCategoryId_(opts.category) || 1),
-    author: opts.author || 'Buza Media', status: opts.status || 'published', language: opts.language || 'sw',
-    image_url: img ? img.url : (ex.image || ''), image_width: img && img.width ? img.width : '',
+    author: opts.author || 'Buza Media', status: finalStatus, language: opts.language || 'sw',
+    image_url: finalImage, image_width: img && img.width ? img.width : '',
     image_height: img && img.height ? img.height : '',
     source_name: opts.source_name || host, source_url: target, source_title: ex.title,
     dedupe_key: key, published_at: ex.published && !isNaN(Date.parse(ex.published)) ? new Date(Date.parse(ex.published)).toISOString() : bzNowISO_()
   });
   bzLog_('info', 'downloadArticle', target + ' -> ' + row.short_code);
-  if (opts.auto_post) {
-    bzAppendRow_('auto_post_queue', { id: bzNewId_(), article_id: row.id, platform: opts.platform || 'facebook,instagram', action: 'post_article', status: 'queued', external_id: '', error: '', scheduled_at: bzNowISO_(), posted_at: '', created_at: bzNowISO_() });
-  }
+  if (opts.auto_post) bzEnqueueAutoPost_(row.id, opts.platform); // gated: paused-safe + picture required
   return { article: row };
 }
 function bzProcessDownloadQueue_() {
