@@ -116,6 +116,7 @@
     call: call,
     health: function () { return call('health', {}, {}); },
     getArticles: function (o) { return call('getArticles', o || {}, {}); },
+    getCounts: function () { return call('getCounts', {}, {}); },
     getArticle: function (key) { return call('getArticle', { id: key, short_code: key }, {}); },
     categories: function () { return call('categories', {}, {}); },
     getSettings: function (all) { return call('getSettings', { all: all ? '1' : '0' }, {}); },
