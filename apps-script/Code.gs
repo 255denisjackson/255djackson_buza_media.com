@@ -636,7 +636,8 @@ function bzSportsMapEvent_(ev, slug, lname) {
     var tt = c.team || {};
     return { name: tt.displayName || tt.name || tt.shortDisplayName || '?', full: tt.name || tt.displayName || '',
       abbr: tt.abbreviation || '', logo: tt.logo || '', id: String(tt.id || c.id || ''),
-      score: (c.score == null || c.score === '' || c.score === 'null') ? null : (parseInt(c.score, 10) || 0), winner: !!c.winner };
+      score: (c.score == null || c.score === '' || c.score === 'null') ? null : (parseInt(c.score, 10) || 0), winner: !!c.winner,
+      pens: (c.shootoutScore == null ? null : (parseInt(c.shootoutScore, 10) || 0)) };
   }
   var st = (comp.status && comp.status.type) || (ev.status && ev.status.type) || {};
   var homeId = String((home.team || {}).id || home.id || '');
@@ -707,25 +708,23 @@ function bzSportsStandings_(p) {
   return res;
 }
 function bzSportsStats_(p) {
-  // Top scorers / assists / cards computed from ESPN scoreboard details (cached 30 min).
+  // Top scorers / assists / cards computed from ESPN scoreboard details.
+  // Scans backwards day-by-day from today (max 45 days / 160 matches, cached 30 min).
   var slug = String((p && p.league) || 'eng.1');
   var ck = 'spStats_' + slug;
   var hit = bzSpCacheGet_(ck);
   if (hit) { try { return JSON.parse(hit); } catch (e) { hit = null; } }
   var res = { goals: [], assists: [], yellow: [], red: [] };
-  var today = bzTodayYmd_();
-  var first = bzEspnGet_('https://site.api.espn.com/apis/site/v2/sports/soccer/' + slug + '/scoreboard?dates=' + today);
-  if (!first) return res;
-  var cal = (first.leagues && first.leagues[0] && first.leagues[0].calendar) || [];
-  var days = [];
-  cal.forEach(function (d) { var ds = String(d).slice(0, 10).replace(/-/g, ''); if (/^\d{8}$/.test(ds)) days.push(ds); });
-  days = days.filter(function (d) { return d <= today; }).slice(-30);
-  var T = {}, G = {}, A = {}, Y = {}, R = {}, deadline = Date.now() + 240000;
+  var T = {}, G = {}, A = {}, Y = {}, R = {};
   function bump(map, name, tid) { var k = name + '|' + tid; if (!map[k]) map[k] = { name: name, tid: tid, value: 0 }; map[k].value++; }
-  days.forEach(function (ds) {
-    if (Date.now() > deadline) return;
-    var j = (ds === today) ? first : bzEspnGet_('https://site.api.espn.com/apis/site/v2/sports/soccer/' + slug + '/scoreboard?dates=' + ds);
-    if (!j || !j.events) return;
+  var deadline = Date.now() + 180000, collected = 0, dayMs = 86400000;
+  var todayMs = Date.parse(bzTodayYmd_().replace(/(\d{4})(\d{2})(\d{2})/, '$1-$2-$3T12:00:00Z'));
+  if (isNaN(todayMs)) todayMs = Date.now();
+  for (var back = 0; back < 45 && Date.now() < deadline && collected < 160; back++) {
+    var ds = new Date(todayMs - back * dayMs).toISOString().slice(0, 10).replace(/-/g, '');
+    var j = bzEspnGet_('https://site.api.espn.com/apis/site/v2/sports/soccer/' + slug + '/scoreboard?dates=' + ds);
+    if (!j || !j.events || !j.events.length) continue;
+    collected += j.events.length;
     j.events.forEach(function (ev) {
       var comp = (ev.competitions || [])[0] || {};
       (comp.competitors || []).forEach(function (c) { if (c.team && c.team.id) T[String(c.team.id)] = { name: c.team.displayName || c.team.name || '', logo: c.team.logo || '' }; });
@@ -743,7 +742,7 @@ function bzSportsStats_(p) {
         if (dt.redCard) bump(R, ath.displayName, tid);
       });
     });
-  });
+  }
   function top(map) {
     return Object.keys(map).map(function (k) { var v = map[k]; var t = T[v.tid] || { name: '', logo: '' }; return { name: v.name, team: t.name, logo: t.logo, value: v.value }; })
       .sort(function (a, b) { return b.value - a.value; }).slice(0, 20);
@@ -753,7 +752,9 @@ function bzSportsStats_(p) {
   return res;
 }
 function bzSportsBracket_(p) {
-  // FA Cup / Carabao Cup road-to-the-final, assembled from ESPN round windows + daily scoreboards.
+  // FA Cup / Carabao Cup road-to-the-final. Fetches the season so far in 14-day
+  // scoreboard ranges and files each match into its round (ESPN altGameNote /
+  // season type label, with the calendar windows as fallback).
   var slug = String((p && p.league) || 'eng.fa');
   var ck = 'spBk_' + slug;
   var hit = bzSpCacheGet_(ck);
@@ -762,32 +763,56 @@ function bzSportsBracket_(p) {
   if (!probe) return { rounds: [], currentKey: '' };
   var lg = (probe.leagues || [])[0] || {};
   var entries = [];
-  (lg.calendar || []).forEach(function (c) { if (c && c.entries) c.entries.forEach(function (e) { entries.push(e); }); });
-  if (!entries.length) return { rounds: [], currentKey: '' };
+  (lg.calendar || []).forEach(function (c) {
+    if (c && c.entries) c.entries.forEach(function (e) { entries.push(e); });
+    else if (c && (c.label || c.value)) entries.push(c);
+  });
   var EXPECTED = { 'First Round': 40, 'Second Round': 20, 'Third Round': 32, 'Fourth Round': 16, 'Fifth Round': 8, 'Quarterfinals': 4, 'Quarterfinal': 4, 'Semifinals': 2, 'Final': 1, 'Finals': 2, 'First Preliminary Round': 16, 'Second Preliminary Round': 16, 'Group': 48, 'Round of 16': 8, 'Playoff Round': 8 };
-  var rounds = [], seenEv = {}, deadline = Date.now() + 240000;
-  entries.forEach(function (en) {
-    var d0 = Date.parse(String(en.startDate || '').slice(0, 10) + 'T00:00:00Z');
-    var d1 = Date.parse(String(en.endDate || '').slice(0, 10) + 'T00:00:00Z');
-    var ms = [];
-    if (!isNaN(d0) && !isNaN(d1)) {
-      for (var t = d0; t <= d1 && Date.now() < deadline; t += 86400000) {
-        var ds = new Date(t).toISOString().slice(0, 10).replace(/-/g, '');
-        var j = bzEspnGet_('https://site.api.espn.com/apis/site/v2/sports/soccer/' + slug + '/scoreboard?dates=' + ds);
-        if (!j || !j.events) continue;
-        j.events.forEach(function (ev) {
-          if (seenEv[ev.id]) return; seenEv[ev.id] = 1;
-          ms.push(bzSportsMapEvent_(ev, slug, BZ_SPORTS_LEAGUES_[slug]));
-        });
-      }
+  var rounds = entries.map(function (en, i) {
+    return { key: String(en.value != null ? en.value : (i + 1)), label: en.label || '', detail: en.detail || '', expected: EXPECTED[en.label] || 0, matches: [], _s: String(en.startDate || '').slice(0, 10), _e: String(en.endDate || '').slice(0, 10) };
+  });
+  function roundOf(ev) {
+    var comp = (ev.competitions || [])[0] || {};
+    var note = String(comp.altGameNote || '');
+    var label = note.indexOf(',') >= 0 ? note.split(',').pop().trim() : '';
+    if (!label && ev.season && ev.season.type) label = String((ev.season.type || {}).name || '');
+    if (label) for (var i = 0; i < rounds.length; i++) if (String(rounds[i].label).toLowerCase() === label.toLowerCase()) return rounds[i];
+    var d = String(ev.date || '').slice(0, 10);
+    if (d) for (var i2 = 0; i2 < rounds.length; i2++) { if (rounds[i2]._s && rounds[i2]._e && d >= rounds[i2]._s && d <= rounds[i2]._e) return rounds[i2]; }
+    return null;
+  }
+  var seen = {};
+  function pushEv(ev) {
+    if (!ev || seen[ev.id]) return; seen[ev.id] = 1;
+    var r = roundOf(ev); if (!r) return;
+    r.matches.push(bzSportsMapEvent_(ev, slug, BZ_SPORTS_LEAGUES_[slug]));
+  }
+  var dayMs = 86400000, deadline = Date.now() + 240000;
+  var startMs = Date.now() - 220 * dayMs, endMs = Date.now() + 14 * dayMs;
+  if (entries.length && entries[0].startDate) {
+    var s0 = Date.parse(String(entries[0].startDate).slice(0, 10) + 'T12:00:00Z');
+    if (!isNaN(s0) && s0 > startMs) startMs = s0;
+  }
+  function fmt(ms) { return new Date(ms).toISOString().slice(0, 10).replace(/-/g, ''); }
+  for (var t0 = startMs; t0 <= endMs && Date.now() < deadline; t0 += 14 * dayMs) {
+    var chunkEnd = Math.min(t0 + 13 * dayMs, endMs);
+    var j = bzEspnGet_('https://site.api.espn.com/apis/site/v2/sports/soccer/' + slug + '/scoreboard?dates=' + fmt(t0) + '-' + fmt(chunkEnd));
+    var evs = (j && j.events) || [];
+    if (evs.length) evs.forEach(pushEv);
+    else for (var dd = t0; dd <= chunkEnd && Date.now() < deadline; dd += dayMs) {
+      var jd = bzEspnGet_('https://site.api.espn.com/apis/site/v2/sports/soccer/' + slug + '/scoreboard?dates=' + fmt(dd));
+      ((jd && jd.events) || []).forEach(pushEv);
     }
-    ms.sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
-    rounds.push({ key: String(en.value || (rounds.length + 1)), label: en.label || '', detail: en.detail || '', expected: EXPECTED[en.label] || ms.length, matches: ms });
+  }
+  rounds.forEach(function (r) {
+    r.matches.sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
+    if (!r.expected) r.expected = r.matches.length;
+    delete r._s; delete r._e;
   });
   var cur = '';
   rounds.forEach(function (r) { if (!cur && r.matches.some(function (m) { return m.state === 'in'; })) cur = r.key; });
-  if (!cur) for (var i = rounds.length - 1; i >= 0; i--) { if (rounds[i].matches.some(function (m) { return m.state === 'post'; })) { cur = rounds[i].key; break; } }
-  if (!cur) for (var i2 = 0; i2 < rounds.length; i2++) { if (rounds[i2].matches.length) { cur = rounds[i2].key; break; } }
+  if (!cur) for (var i3 = rounds.length - 1; i3 >= 0; i3--) { if (rounds[i3].matches.some(function (m) { return m.state === 'post'; })) { cur = rounds[i3].key; break; } }
+  if (!cur) for (var i4 = 0; i4 < rounds.length; i4++) { if (rounds[i4].matches.length) { cur = rounds[i4].key; break; } }
   var res = { rounds: rounds, currentKey: cur };
   if (rounds.some(function (r) { return r.matches.length; })) bzSpCacheSet_(ck, JSON.stringify(res), 600);
   return res;
@@ -807,13 +832,14 @@ function bzSportsMatch_(p) {
     (t.statistics || []).forEach(function (s) { sm[s.name] = s.displayValue; });
     teams[String(tm.id)] = { name: tm.displayName || tm.name || '', color: tm.color || '', logo: (tm.logos && tm.logos[0] && tm.logos[0].href) || tm.logo || '', statsMap: sm };
   });
-  var goalsByAth = {};
+  var goalsByAth = {}, goalsByName = {};
   function scanDetails(list) {
     (list || []).forEach(function (dl) {
       if (!dl.scoringPlay || dl.ownGoal) return;
       if (!/goal|penal/i.test(String((dl.type || {}).text || ''))) return;
       var a0 = (dl.athletesInvolved || [])[0];
       if (a0 && a0.id) goalsByAth[String(a0.id)] = (goalsByAth[String(a0.id)] || 0) + 1;
+      else if (a0 && a0.displayName) goalsByName[a0.displayName] = (goalsByName[a0.displayName] || 0) + 1;
     });
   }
   scanDetails(j.details);
@@ -827,7 +853,7 @@ function bzSportsMatch_(p) {
       var ath = r.athlete || {};
       var entry = { n: parseInt(ath.jersey, 10) || '', name: ath.shortName || ath.displayName || '', full: ath.displayName || ath.shortName || '',
         pos: (ath.position && ath.position.abbreviation) || '', place: idx,
-        g: goalsByAth[String(ath.id)] || 0, yc: r.yellowCard ? 1 : 0, rc: r.redCard ? 1 : 0,
+        g: goalsByAth[String(ath.id)] != null ? goalsByAth[String(ath.id)] : (goalsByName[ath.displayName] || goalsByName[ath.shortName] || 0), yc: r.yellowCard ? 1 : 0, rc: r.redCard ? 1 : 0,
         out: !!r.subbedOut, in: !!r.subbedIn };
       if (r.starter) starters.push(entry); else subs.push(entry);
     });
