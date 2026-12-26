@@ -1974,7 +1974,7 @@ async function loadPosts(manual){
       data=await withGitHubStories(data||[]);
     }
     if(error)throw error;
-    if(!(data&&data.length)&&!isLoggedIn&&!dbFailedOver){ // active database is empty: use the other one rather than show a blank site
+    if(!(data&&data.length)&&!isLoggedIn&&!dbFailedOver&&!NEON_ON){ // active database is empty: use the other one rather than show a blank site
       const other=dbOther(dbActive);
       try{
         const alt=window.supabase.createClient(DB_PROFILES[other].url,DB_PROFILES[other].key);
@@ -2283,15 +2283,17 @@ async function fetchTrendingNow(){
   showToast('Looking for trending stories…','success');
   try{
     let data,error=null;
+    if(NEON_ON&&!neonToken())throw new Error('Please log out and log in again so the Neon news fetcher can post.');
     if(NEON_ON&&neonToken()){const r=await fetch(NEON_API+'/cron/news',{method:'POST',headers:{Authorization:'Bearer '+neonToken().token}});data=await r.json();if(!r.ok||data.error)error={message:data.error||'failed'};}
     else{const o=await window.sheetInvoke('fetch-trending',{});data=o.data;error=o.error;}
     if(error)throw error;
     await loadPosts(true);
     kickSocialPoster();
+    if(data.skipped){showToast('The news fetcher ran a moment ago. Try again in a few minutes.','success');return;}
     showToast(`Found ${data.found||0} stories, added ${data.inserted||0} new.`,'success');
   }catch(err){
     console.error('Buza Media: trending fetch failed.',err);
-    showToast('The trending finder is not available yet — the "fetch-trending" server function has not been deployed.','error');
+    showToast(NEON_ON?('News fetch failed: '+String((err&&err.message)||err).slice(0,120)):'The trending finder is not available yet — the "fetch-trending" server function has not been deployed.','error');
   }
 }
 
@@ -3688,7 +3690,7 @@ async function doLogin(){
   if(window.BuzaSheets&&BuzaSheets.enabled()){
     try{
       const sr=await BuzaSheets.adminLogin(email,pass);
-      if(sr&&sr.ok){isLoggedIn=true;err.classList.add('hidden');renderNavLoggedIn();await loadPosts();switchMode(document.getElementById('tab-admin'),'admin');showToast('Welcome to Buza Media Excel Admin!','success');return;}
+      if(sr&&sr.ok){try{await neonAuth.signInWithPassword({email,password:pass});}catch(e){}isLoggedIn=true;err.classList.add('hidden');renderNavLoggedIn();await loadPosts();switchMode(document.getElementById('tab-admin'),'admin');showToast('Welcome to Buza Media Excel Admin!','success');return;}
       if(sr&&sr.error&&!/Invalid email or password/.test(sr.error)){if(txt)txt.textContent=sr.error;err.classList.remove('hidden');return;}
     }catch(e){/* fall through to the Supabase login below */}
   }
