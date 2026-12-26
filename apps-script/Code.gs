@@ -56,15 +56,17 @@ function bzHeaders_(sheet) {
 }
 function bzCellIn_(header, v) {
   if (v == null || v === '') return (header === 'tags') ? [] : (header === 'results' ? null : '');
+  if (typeof v === 'boolean') return v; // Sheets may return real booleans: String(true) is 'true', not 'TRUE'
   var s = String(v);
-  if (s === 'TRUE') return true;
-  if (s === 'FALSE') return false;
+  if (s.toUpperCase() === 'TRUE') return true;
+  if (s.toUpperCase() === 'FALSE') return false;
   if (header === 'tags' || header === 'results' || header === 'article_ids') {
     try { return JSON.parse(s); } catch (e) { return s; }
   }
   if (/^-?\d+(\.\d+)?$/.test(s) && /(_count|_id|_width|_height|_bytes|attempts|found|inserted|max_items|rank|priority|sort_order|tokens_in|tokens_out)$/.test(header)) return Number(s);
   return s;
 }
+function bzIsOn_(v) { return v === true || v === 1 || v === '1' || (typeof v === 'string' && /^(true|yes)$/i.test(v.trim())); }
 function bzReadTable_(name) {
   var sh = bzSheet_(name);
   var headers = bzHeaders_(sh);
@@ -318,7 +320,8 @@ function bzFetchTrending_(opts) {
   bzAppendRow_('trending_runs', { id: runId, started_at: bzNowISO_(), finished_at: '', status: 'running', found: 0, inserted: 0, error: '' });
   var found = 0, inserted = 0, errors = 0, skippedNoImage = 0, errMsgs = [], newArticles = [];
   try {
-    var sources = bzReadTable_('news_sources').rows.filter(function (s) { return s.enabled === true && !/google\.com\/rss|bing\.com\/news/i.test(String(s.feed_url || '')); }); // Google News / Bing search feeds are never article sources
+    var sources = bzReadTable_('news_sources').rows.filter(function (s) { return bzIsOn_(s.enabled) && !/google\.com\/rss|bing\.com\/news/i.test(String(s.feed_url || '')); }); // Google News / Bing search feeds are never article sources
+    if (!sources.length) { errMsgs.push('no enabled news sources (check news_sources.enabled)'); bzLog_('error', 'fetchTrending', 'no enabled news sources - 0 feeds fetched'); }
     // Today only (Tanzania time, UTC+3) — same rule as the Supabase function.
     var eat = new Date(Date.now() + 3 * 3600e3);
     var cutoff = Date.UTC(eat.getUTCFullYear(), eat.getUTCMonth(), eat.getUTCDate()) - 3 * 3600e3;
@@ -396,7 +399,7 @@ function bzSearchNews_(q) {
     });
   }
   var sources = bzReadTable_('news_sources').rows.filter(function (s) {
-    return s.enabled === true && !/google\.com\/rss|bing\.com\/news/i.test(String(s.feed_url || ''));
+    return bzIsOn_(s.enabled) && !/google\.com\/rss|bing\.com\/news/i.test(String(s.feed_url || ''));
   });
   for (var si = 0; si < sources.length && out.length < 30 && Date.now() < deadline; si++) {
     try {

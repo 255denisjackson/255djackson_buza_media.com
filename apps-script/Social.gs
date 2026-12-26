@@ -22,21 +22,24 @@
 var BZ_GRAPH = 'https://graph.facebook.com/v23.0';
 
 function bzSocialToken_(platform) {
+  // The social_credentials tab wins: it is what the Admin panel manages, and a stale
+  // or malformed META_ACCESS_TOKEN Script Property must not shadow a good tab token.
+  var f = bzFindRow_('social_credentials', 'platform', platform);
+  if (f.row && f.row.access_token && String(f.row.access_token).trim()) return String(f.row.access_token).trim();
   var byPlatform = {
     facebook: ['META_ACCESS_TOKEN', 'FACEBOOK_ACCESS_TOKEN'],
     instagram: ['META_ACCESS_TOKEN', 'INSTAGRAM_ACCESS_TOKEN'],
     tiktok: ['TIKTOK_ACCESS_TOKEN']
   }[platform] || [];
-  for (var i = 0; i < byPlatform.length; i++) { var v = bzProp_(byPlatform[i]); if (v) return v; }
-  var f = bzFindRow_('social_credentials', 'platform', platform);
-  return f.row && f.row.access_token ? String(f.row.access_token) : '';
+  for (var i = 0; i < byPlatform.length; i++) { var v = bzProp_(byPlatform[i]); if (v && String(v).trim()) return String(v).trim(); }
+  return '';
 }
 function bzSocialAccount_(platform) {
   var f = bzFindRow_('social_accounts', 'platform', platform);
   return f.row || null;
 }
 function bzEnabledPlatforms_() {
-  return bzReadTable_('social_accounts').rows.filter(function (r) { return r.enabled === true && r.account_ref; }).map(function (r) { return String(r.platform); });
+  return bzReadTable_('social_accounts').rows.filter(function (r) { return bzIsOn_(r.enabled) && r.account_ref; }).map(function (r) { return String(r.platform); });
 }
 function bzHttpForm_(url, params) {
   var body = Object.keys(params).map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(params[k]); }).join('&');
@@ -279,7 +282,7 @@ function bzTikTokApi_(p) {
   var acc = bzSocialAccount_('tiktok');
   return {
     connected: !!token, handle: acc ? String(acc.display_handle || '') : '',
-    enabled: acc ? acc.enabled === true : false,
+    enabled: acc ? bzIsOn_(acc.enabled) : false,
     tip: token ? '' : 'Set TIKTOK_ACCESS_TOKEN (and TIKTOK_CLIENT_KEY / TIKTOK_CLIENT_SECRET) Script Properties.'
   };
 }
