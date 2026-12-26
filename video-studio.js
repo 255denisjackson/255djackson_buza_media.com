@@ -226,6 +226,7 @@
   '#vs-ov .scr input[type=text],#vs-ov .scr textarea{background:var(--bg);border-color:#303642;border-radius:12px}'+
   '#vs-ov .scr .btn2{border-radius:12px;background:var(--p3);font-weight:700}#vs-ov .scr .btn2.p{background:linear-gradient(135deg,#2be4f2,#12b8e8)}#vs-ov .scr video{border-radius:14px}'+
   '#vs-ov .ttl{white-space:nowrap;font-size:.9rem}#vs-ov .pill{padding:.42rem .7rem}#vs-ov .tp{padding-top:.5rem;padding-bottom:.7rem;min-height:72px}#vs-ov .tp .mid{z-index:2}#vs-ov .empty{background:rgba(11,13,17,.6);backdrop-filter:blur(3px);border-radius:10px}'+
+  '@media (max-width:480px){#vs-ov .top{flex-wrap:wrap;gap:.35rem;padding:max(.5rem,env(safe-area-inset-top)) .55rem .4rem}#vs-ov .ttl{display:none}#vs-ov .top .ib{flex:0 0 auto}#vs-ov .pill{padding:.4rem .6rem;font-size:.74rem;flex:0 0 auto}#vs-ov .exp{margin-left:auto;flex:0 0 auto;padding:.5rem 1rem;font-size:.85rem;position:relative;z-index:5}}'+
   '@media (min-width:900px){#vs-ov .tb{justify-content:center}}'+
   '@media (prefers-reduced-motion:reduce){#vs-ov button{transition:none}}';
   function build(){
@@ -234,7 +235,7 @@
     var s=document.createElement('style');s.textContent=CSS+CSS2;document.head.appendChild(s);
     ov=document.createElement('div');ov.id='vs-ov';ov.style.display='none';
     ov.innerHTML=
-     '<div class="top"><button class="ib" id="vs-x" aria-label="Close">'+sym('x',22)+'</button><div class="ttl">Video Studio</div><button class="pill" id="vs-q">Queue</button><button class="pill" id="vs-fb">⚽ Results</button><button class="pill" id="vs-st">😂 Stories</button><button class="pill" id="vs-fmt">Banner</button><button class="exp" id="vs-exp">Export</button></div>'+
+     '<div class="top"><button class="ib" id="vs-x" aria-label="Close">'+sym('x',22)+'</button><div class="ttl">Video Studio</div><button class="pill" id="vs-q">Queue</button><button class="pill" id="vs-st">😂 Stories</button><button class="pill" id="vs-fmt">Banner</button><button class="exp" id="vs-exp">Export</button></div>'+
      '<div class="stage" id="vs-stage"><canvas id="vs-cv"></canvas><div class="empty" id="vs-empty"><div class="eic">'+sym('ti-video',34)+'</div><div style="color:#c5cad3;font-weight:600">Start with your video or picture</div><div style="color:#7d8491;font-size:.8rem">Then add your banner, logo, text and more</div><button id="vs-first">'+sym('plus',20)+' Add video or picture</button></div></div>'+
      '<div class="tp"><span id="vs-time">00:00.0 / 00:00.0</span><div class="mid"><button class="ib play" id="vs-play" aria-label="Play">'+sym('play',30)+'</button></div><span><button class="pill" id="vs-spd" style="padding:.3rem .65rem;font-size:.72rem"></button><button class="ib" id="vs-zo" aria-label="Zoom timeline out">'+sym('minus',20)+'</button><button class="ib" id="vs-zi" aria-label="Zoom timeline in">'+sym('plus',20)+'</button></span></div>'+
      '<div class="tlw"><div class="tls" id="vs-tls"><div class="tli" id="vs-tli"></div></div><div class="ph"></div></div>'+
@@ -656,7 +657,6 @@
   function pickFile(id){$(id).click();}
   function wire(){
     $('vs-x').onclick=close;
-    $('vs-fb').onclick=openFootball;
     $('vs-st').onclick=openStories;
     $('vs-fmt').onclick=function(){st.fmt=FMTS[(FMTS.indexOf(st.fmt)+1)%FMTS.length];this.textContent=FLAB[st.fmt];if(st.fmt!=='banner')bsheet=false;toolbar();sheet();sizeCv();draw();};
     $('vs-first').onclick=function(){pickFile('vs-fv');};

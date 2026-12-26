@@ -7,6 +7,7 @@
 <meta name="description" content="Buza Media: habari kutoka Tanzania. Soma habari za Simba, Yanga, Azam, Miss Grand Tanzania, Bongo Flava na matukio ya kila siku, kila saa.">
 <meta name="robots" content="index,follow,max-image-preview:large">
 <link rel="canonical" href="https://255denisjackson.github.io/255djackson_buza_media.com/">
+<link rel="preconnect" href="https://br-raspy-field-bgzj5dy6-buzaadmin.compute.c-9.eu-central-1.aws.neon.tech" crossorigin>
 <link rel="preconnect" href="https://gxfwjicztemfpxfjbdqq.supabase.co" crossorigin>
 <link rel="preconnect" href="https://script.google.com" crossorigin>
 <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
@@ -1310,7 +1311,7 @@ nav{background:var(--primary);color:#fff;position:-webkit-sticky;position:sticky
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" fetchpriority="high"></script>
 <script src="sheets-config.js"></script>
 <script src="sheets-api.js"></script>
 <script>
@@ -1582,38 +1583,69 @@ let SUPABASE_KEY=DB_PROFILES[dbActive].key;
 let sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 function dbUse(name){
   dbActive=name;SUPABASE_URL=DB_PROFILES[name].url;SUPABASE_KEY=DB_PROFILES[name].key;
-  sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);categoryIdByName={};
+  sb=wrapSb(window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY));categoryIdByName={};
 }
 
 /* ---- Neon read adapter ------------------------------------------------------------------------------
    Visitors use the Neon database for categories, public settings, views and likes (and for the articles if the
    GitHub files below cannot be read) through a small read-only function. Admin login, uploads and posting still use Supabase (the `sb` client).
    Add ?neon=0 to the address to go back to Supabase for reading.                                           */
-const NEON_API='https://br-raspy-field-bgzj5dy6-buzaapi.compute.c-9.eu-central-1.aws.neon.tech';
+const NEON_API='https://br-raspy-field-bgzj5dy6-buzaadmin.compute.c-9.eu-central-1.aws.neon.tech';
 let NEON_ON=true;
 try{const q=new URLSearchParams(window.location.search).get('neon');if(q==='0'){localStorage.setItem('buza_neon','0');}else if(q==='1'){localStorage.removeItem('buza_neon');}if(localStorage.getItem('buza_neon')==='0')NEON_ON=false;}catch(e){}
+const NEON_TOK='buza_neon_tok';
+function neonToken(){try{const t=JSON.parse(localStorage.getItem(NEON_TOK)||'null');return t&&t.exp>Date.now()/1000?t:null;}catch(e){return null;}}
 function neonQuery(table){
-  const st={table,select:'*',eq:[],inn:[],order:[],limit:null,one:false};
+  const st={table,select:'*',eq:[],inn:[],order:[],limit:null,one:false,op:null,values:null};
   const run=async()=>{
     try{
-      const u=new URL(NEON_API+'/read');u.searchParams.set('table',st.table);u.searchParams.set('select',st.select);
-      st.eq.forEach(e=>u.searchParams.append('eq',e));st.inn.forEach(e=>u.searchParams.append('in',e));
-      if(st.order.length)u.searchParams.set('order',st.order.join(';'));if(st.limit)u.searchParams.set('limit',st.limit);
-      const r=await fetch(u.toString());const j=await r.json();
+      const t=neonToken();const hd=t?{Authorization:'Bearer '+t.token}:{};let r,j;
+      if(st.op){
+        if(!t)return {data:null,error:{message:'Please log in again.'}};
+        r=await fetch(NEON_API+'/write',{method:'POST',headers:{...hd,'Content-Type':'application/json'},body:JSON.stringify({table:st.table,op:st.op,values:st.values,eq:st.eq,in:st.inn,select:st.select})});
+        j=await r.json();
+        if(r.status===401){try{localStorage.removeItem(NEON_TOK);}catch(e){}}
+      }else{
+        const u=new URL(NEON_API+'/read');u.searchParams.set('table',st.table);u.searchParams.set('select',st.select);
+        st.eq.forEach(e=>u.searchParams.append('eq',e));st.inn.forEach(e=>u.searchParams.append('in',e));
+        if(st.order.length)u.searchParams.set('order',st.order.join(';'));if(st.limit)u.searchParams.set('limit',st.limit);
+        r=await fetch(u.toString(),{headers:hd});j=await r.json();
+      }
       if(!r.ok||!Array.isArray(j))return {data:null,error:{message:(j&&j.error)||('HTTP '+r.status)}};
       return {data:st.one?(j[0]||null):j,error:null};
     }catch(e){return {data:null,error:{message:String(e.message||e)}};}
   };
   const b={
-    select(c){st.select=c;return b;},
+    select(c){if(c)st.select=c;return b;},
     eq(c,v){st.eq.push(c+':'+v);return b;},
     in(c,a){st.inn.push(c+':'+a.join('|'));return b;},
     order(c,o){o=o||{};st.order.push(c+'.'+(o.ascending===false?'desc':'asc')+(o.nullsFirst===false?'.nullslast':o.nullsFirst===true?'.nullsfirst':''));return b;},
     limit(n){st.limit=n;return b;},
+    insert(v){st.op='insert';st.values=v;return b;},upsert(v){st.op='upsert';st.values=v;return b;},
+    update(v){st.op='update';st.values=v;return b;},delete(){st.op='delete';return b;},
     maybeSingle(){st.one=true;return run();},single(){st.one=true;return run();},
     then(res,rej){return run().then(res,rej);}
   };
   return b;
+}
+/* Admin sign-in through the Neon function (replaces Supabase Auth): the token is kept in this browser. */
+const neonAuth={
+  async signInWithPassword({email,password}){
+    try{
+      const r=await fetch(NEON_API+'/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password})});const j=await r.json();
+      if(!r.ok||!j.token)return {data:{user:null,session:null},error:{message:j.error||'Invalid email or password.'}};
+      try{localStorage.setItem(NEON_TOK,JSON.stringify({token:j.token,exp:j.exp,user:j.user}));}catch(e){}
+      return {data:{user:j.user,session:{access_token:j.token,user:j.user}},error:null};
+    }catch(e){return {data:{user:null,session:null},error:{message:String(e.message||e)}};}
+  },
+  async getSession(){const t=neonToken();return {data:{session:t?{access_token:t.token,user:t.user}:null},error:null};},
+  async getUser(){const t=neonToken();return {data:{user:t?t.user:null},error:null};},
+  async signOut(){try{localStorage.removeItem(NEON_TOK);}catch(e){}return {error:null};},
+  onAuthStateChange(){return {data:{subscription:{unsubscribe(){}}}};}
+};
+function wrapSb(c){ // admin sign-in and every table read/write go to Neon; uploads, functions and rpc stay on the real client
+  if(!NEON_ON)return c;
+  return new Proxy(c,{get(t,k){if(k==='auth')return neonAuth;if(k==='from')return neonQuery;const v=t[k];return typeof v==='function'?v.bind(t):v;}});
 }
 const neonDb={
   from:neonQuery,
@@ -1625,6 +1657,7 @@ const neonDb={
     return {data:null,error:{message:'not available'}};
   }
 };
+sb=wrapSb(sb);
 /* ---- Articles from GitHub ---------------------------------------------------------------------------
    Visitors read the stories from files published with the site (data/site/*.json, built from data/articles in the
    GitHub repository), so they load even when every database is down. Views, likes and settings still use the
@@ -2249,7 +2282,9 @@ async function fetchTrendingNow(){
   if(!isLoggedIn){showToast('Please sign in as admin first.','error');return;}
   showToast('Looking for trending stories…','success');
   try{
-    const {data,error}=await window.sheetInvoke('fetch-trending',{});
+    let data,error=null;
+    if(NEON_ON&&neonToken()){const r=await fetch(NEON_API+'/cron/news',{method:'POST',headers:{Authorization:'Bearer '+neonToken().token}});data=await r.json();if(!r.ok||data.error)error={message:data.error||'failed'};}
+    else{const o=await window.sheetInvoke('fetch-trending',{});data=o.data;error=o.error;}
     if(error)throw error;
     await loadPosts(true);
     kickSocialPoster();
@@ -5879,7 +5914,7 @@ setInterval(function(){
   box.addEventListener('toggle',function(){if(box.open)boot();});
 })();
 </script>
-<script src="video-studio.js?v=20261222b" defer></script>
+<script src="video-studio.js?v=20261227b" defer></script>
 <script src="youtube-schedule.js" defer></script>
 <script src="igschedule.js?v=20261205a" defer></script>
 <script src="tiktok-schedule.js" defer></script>
