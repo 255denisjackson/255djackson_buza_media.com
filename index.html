@@ -3844,6 +3844,7 @@ function openCropper(src,done,startRatio){
   if(!/^data:/.test(src))img.crossOrigin='anonymous';
   img.src=src;
 }
+const PHOTO_PROXY=u=>'https://wsrv.nl/?url='+encodeURIComponent(String(u).replace(/^https?:\/\//,''))+'&output=jpg&q=92'; // news sites send no CORS headers; this proxy does, so photos can be drawn on a saved card
 function removePhoto(isEdit){
   if(isEdit){pendingPhotoEdit=null;pendingPhotoEditOrientation='landscape';document.getElementById('m-upload-zone-wrap').innerHTML=`<div class="upload-zone" id="m-upload-zone"><i class="ti ti-cloud-upload" aria-hidden="true"></i><div class="upload-zone-title">Click to upload or drag a photo here</div><div class="upload-zone-sub">PNG, JPG up to 5MB</div><input type="file" id="m-photo" accept="image/*" onchange="handlePhotoUpload(this,true)"></div>`;}
   else{pendingPhoto=null;pendingPhotoOrientation='landscape';document.getElementById('upload-zone-wrap').innerHTML=`<div class="upload-zone" id="upload-zone"><i class="ti ti-cloud-upload" aria-hidden="true"></i><div class="upload-zone-title">Click to upload or drag a photo here</div><div class="upload-zone-sub">PNG, JPG up to 5MB · landscape or portrait both work</div><input type="file" id="p-photo" accept="image/*" onchange="handlePhotoUpload(this)"></div>`;}
@@ -4598,7 +4599,7 @@ async function useArticleInBanner(btn){
   if(btn){btn.disabled=true;if(lab)lab.textContent='Preparing…';}
   try{
     let src=p.photo;
-    try{const b=await (await fetch(p.photo,{mode:'cors'})).blob();src=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=rej;fr.readAsDataURL(b);});}catch(e){/* keep the link */}
+    try{let r=await fetch(p.photo,{mode:'cors'}).catch(()=>null);if(!r||!r.ok)r=await fetch(PHOTO_PROXY(p.photo));const b=await r.blob();src=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=rej;fr.readAsDataURL(b);});}catch(e){/* keep the link */}
     let title=p.title||'';try{const T=await cardTextFor(p);if(T&&T.title)title=T.title;}catch(e){}
     try{hideSports();}catch(e){}
     switchMode(document.getElementById('tab-admin')||document.createElement('button'),'admin');
@@ -4646,7 +4647,8 @@ async function downloadPostCard(){
           drawOverlayAndText();
         }
       };
-      img.onerror=()=>{showToast('The photo could not be loaded for this card, so it was made without it.','error');drawPlaceholderImg();portrait?drawPortraitBanner():drawOverlayAndText();};
+      let triedProxy=false;
+      img.onerror=()=>{if(!triedProxy){triedProxy=true;img.src=PHOTO_PROXY(p.photo);return;}showToast('The photo could not be loaded for this card, so it was made without it.','error');drawPlaceholderImg();portrait?drawPortraitBanner():drawOverlayAndText();};
       img.src=p.photo;
     }else{drawPlaceholderImg();portrait?drawPortraitBanner():drawOverlayAndText();}
 
