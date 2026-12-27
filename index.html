@@ -1646,7 +1646,7 @@ const neonAuth={
 };
 function wrapSb(c){ // admin sign-in and every table read/write go to Neon; uploads, functions and rpc stay on the real client
   if(!NEON_ON)return c;
-  return new Proxy(c,{get(t,k){if(k==='auth')return neonAuth;if(k==='from')return neonQuery;const v=t[k];return typeof v==='function'?v.bind(t):v;}});
+  return new Proxy(c,{get(t,k){if(k==='auth')return neonAuth;if(k==='from')return neonQuery;if(k==='rpc')return (name,args)=>(name==='record_view'||name==='toggle_like')?neonDb.rpc(name,args):t.rpc(name,args);const v=t[k];return typeof v==='function'?v.bind(t):v;}});
 }
 const neonDb={
   from:neonQuery,
@@ -1814,6 +1814,7 @@ function recordView(id){
   viewedThisSession.add(id);
   const p=posts.find(x=>x.id===id);if(p)p.views++;
   refreshCardStats(id);
+  if(NEON_ON){pub().rpc('record_view',{p_article_id:id}).then(({error})=>{if(error)console.error('Buza Media: view not recorded.',error);});return;}
   if(window.BuzaSheets&&BuzaSheets.enabled()){
     // Excel/Sheet backend first; fall back to the legacy DB for stories that are not in the Sheet yet.
     BuzaSheets.recordView(id).then(r=>{if(r&&r.error)return pub().rpc('record_view',{p_article_id:id});}).catch(()=>pub().rpc('record_view',{p_article_id:id}));
@@ -4205,6 +4206,7 @@ async function likePostById(id,forceLike){
   refreshCardStats(id);
   try{
     const call=async()=>{
+      if(NEON_ON){const {data,error}=await pub().rpc('toggle_like',{p_article_id:id,p_visitor_id:vid});if(error)throw error;return Array.isArray(data)?data[0]:data;}
       if(window.BuzaSheets&&BuzaSheets.enabled()){
         try{const r=await BuzaSheets.toggleLike(id,vid);if(r&&typeof r.liked!=='undefined')return r;}catch(e){/* fall through to legacy DB */}
       }
