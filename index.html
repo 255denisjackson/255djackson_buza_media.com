@@ -1664,8 +1664,8 @@ sb=wrapSb(sb);
    GitHub repository), so they load even when every database is down. Views, likes and settings still use the
    database. If the files cannot be read, the databases above take over. Add ?gh=0 to the address to skip GitHub.
    A signed-in admin sees the database rows (drafts too) together with the stories that only GitHub has. */
-let GH_ON=true;
-try{if(new URLSearchParams(window.location.search).get('gh')==='0')GH_ON=false;}catch(e){}
+let GH_ON=false; // the public site and admin read one place only (Neon): the GitHub story files hold other ids, so stories showed twice and their likes/views were lost. Add ?gh=1 to the address to read them again.
+try{if(new URLSearchParams(window.location.search).get('gh')==='1')GH_ON=true;}catch(e){}
 // The files come with the site itself. A copy hosted elsewhere (Netlify, for example) has none, so it reads them from GitHub Pages.
 const GH_HOME='https://255denisjackson.github.io/255djackson_buza_media.com/data/site/';
 let ghBases=[new URL('data/site/',document.baseURI).href,GH_HOME]; // fixed now: opening a story changes the page address
