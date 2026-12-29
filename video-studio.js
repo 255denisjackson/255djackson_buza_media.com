@@ -1458,7 +1458,7 @@
       '<label style="display:block;color:#9aa1ad;font-size:.8rem">YouTube title (optional)</label><input type="text" id="vs-ytt" maxlength="90" placeholder="Uses the first line of the caption if empty">'+
       '<label style="display:block;color:#9aa1ad;font-size:.8rem">Time between scheduled videos</label><select id="vs-gap" style="width:100%;padding:.55rem;border-radius:10px;background:#0b0d11;color:#eceff4;border:1px solid #303642;margin-bottom:.4rem"><option value="1">1 hour</option><option value="2">2 hours</option><option value="3">3 hours</option></select>'+
       '<label style="display:block;color:#9aa1ad;font-size:.8rem">Caption</label><textarea id="vs-cap" rows="3" maxlength="1800" placeholder="Write the caption here"></textarea>'+
-      '<div><button class="btn2" id="vs-dl">⬇ Save video</button><button class="btn2 p" id="vs-post"><i class="ti ti-send"></i> <span>Post now</span></button><button class="btn2" id="vs-yt">▶ Schedule for YouTube</button><button class="btn2" id="vs-sch">🕒 Schedule (1 per hour)</button>'+(window.BUZA_CAL_ADD?'<button class="btn2" id="vs-cal">📅 Add to calendar</button>':'')+'</div><div id="vs-st" style="color:#c5cad3;font-size:.85rem;margin-top:.4rem"></div></div>';
+      '<div><button class="btn2" id="vs-dl">⬇ Save video</button><button class="btn2 p" id="vs-post"><i class="ti ti-send"></i> <span>Post now</span></button><button class="btn2" id="vs-yt">▶ Post to YouTube</button><button class="btn2" id="vs-sch">🕒 Schedule (1 per hour)</button>'+(window.BUZA_CAL_ADD?'<button class="btn2" id="vs-cal">📅 Add to calendar</button>':'')+'</div><div id="vs-st" style="color:#c5cad3;font-size:.85rem;margin-top:.4rem"></div></div>';
     ov.appendChild(r);
     if(ytAuto&&!B.img){var yb=document.createElement('div');yb.id='vs-ytbox';yb.style.cssText='margin:.7rem 0;padding:.7rem;border:1px solid #303642;border-radius:12px;color:#c5cad3;font-size:.85rem';yb.innerHTML='<b>▶ YouTube version (landscape)</b><div style="margin-top:.3rem">Getting ready…</div>';var cv=r.querySelector('.card video');cv.parentNode.insertBefore(yb,cv.nextSibling);}
     $('vs-rb').onclick=function(){r.remove();};
@@ -1474,21 +1474,16 @@
     var stt=$('vs-st'),say=function(t){stt.textContent=t;};
     if(btn.dataset.busy||!result)return;
     if(typeof isLoggedIn!=='undefined'&&!isLoggedIn){toast('Log in as admin first.','error');return;}
-    btn.dataset.busy='1';btn.disabled=true;var old=btn.textContent;btn.textContent='Scheduling…';
+    btn.dataset.busy='1';btn.disabled=true;var old=btn.textContent;btn.textContent='Uploading…';
     var credit=$('vs-credit').value.replace(/\s+/g,' ').trim(),cap=$('vs-cap').value.trim();
     if(credit)cap=(cap?cap+'\n\n':'')+'Video kutoka '+credit;
     try{
       try{dlNow();}catch(e){}
-      say('Uploading the video… keep this tab open');
-      var pr=await sb.functions.invoke('social-post-video',{body:{action:'prepare'}});
-      if(pr.error||!pr.data||pr.data.error)throw new Error('prepare');
-      var up=await sb.storage.from('social-videos').uploadToSignedUrl(pr.data.path,pr.data.token,result.blob,{contentType:'video/mp4'});
-      if(up.error)throw new Error('upload');
-      var rs=await sb.rpc('schedule_video',{p_path:pr.data.path,p_caption:cap,p_gap:gapMin()});
-      if(rs.error)throw new Error('schedule');
-      say('✅ Scheduled for '+fmtT(rs.data)+' (Tanzania time). It posts to Facebook & Instagram by itself.'+(isPhone()?' Tap “Save to phone” to keep a copy.':''));
-      btn.textContent='Scheduled ✓';
-    }catch(e){say('Could not schedule. Check your internet and try again.');btn.disabled=false;btn.textContent=old;delete btn.dataset.busy;}
+      var vb=blobOv||result.blob;
+      var id=await ytUpload(vb,title,desc,function(p){say('Uploading to YouTube… '+p+'% · keep this tab open');btn.textContent='Uploading '+p+'%';});
+      say('✅ Posted on YouTube: https://youtu.be/'+id+(isPhone()?' · Tap “Save to phone” to keep a copy.':''));
+      btn.textContent='Posted ✓';
+    }catch(e){say('Could not post to YouTube: '+String((e&&e.message)||e).slice(0,160));btn.disabled=false;btn.textContent=old;delete btn.dataset.busy;}
   }
   function gapMin(){var g=$('vs-gap');return Math.round((g?+g.value:1)*60)||60;}
   function fmtDur(x){x=Math.round(x);return Math.floor(x/60)+':'+('0'+(x%60)).slice(-2);}
@@ -1639,6 +1634,23 @@
       else if(failed&&done<pl.n){say(done+' of '+pl.n+' scheduled. Something failed (internet?). Try again for the rest.');}
     }catch(e){say(done+' of '+pl.n+' scheduled. Something failed. Check your internet and try again.');}
     finally{batchMode=null;B.start=s0;B.end=e0;st.head=h0;awakeOff();btn.disabled=false;delete btn.dataset.busy;renderTL();draw();}
+  }
+  // Post a video to the connected YouTube channel straight from this browser (Neon hands out a short-lived Google key; the video never goes through a server)
+  async function ytUpload(blob,title,desc,prog){
+    if(typeof NEON_API==='undefined'||typeof neonToken!=='function'||!neonToken())throw new Error('Log in as admin first.');
+    var r=await fetch(NEON_API+'/youtube',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+neonToken().token},body:JSON.stringify({action:'token'})});
+    var j=await r.json().catch(function(){return {};});
+    if(!r.ok||!j.access_token)throw new Error(j.error||'YouTube is not connected. Open the YouTube page and connect first.');
+    var meta={snippet:{title:String(title||'Buza Media').slice(0,100),description:String(desc||'').slice(0,4900),categoryId:'25'},status:{privacyStatus:'public',selfDeclaredMadeForKids:false}};
+    var init=await fetch('https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status',{method:'POST',headers:{Authorization:'Bearer '+j.access_token,'Content-Type':'application/json; charset=UTF-8','X-Upload-Content-Type':'video/mp4','X-Upload-Content-Length':String(blob.size)},body:JSON.stringify(meta)});
+    if(!init.ok){var t=await init.text();throw new Error('YouTube refused the upload ('+init.status+') '+t.slice(0,120));}
+    var loc=init.headers.get('Location');if(!loc)throw new Error('YouTube gave no upload address.');
+    return await new Promise(function(res,rej){
+      var x=new XMLHttpRequest();x.open('PUT',loc);x.setRequestHeader('Content-Type','video/mp4');
+      x.upload.onprogress=function(e){if(e.lengthComputable&&prog)prog(Math.min(99,Math.round(e.loaded*100/e.total)));};
+      x.onload=function(){try{var o=JSON.parse(x.responseText);if(x.status<300&&o.id)res(o.id);else rej(new Error((o.error&&o.error.message)||('YouTube error '+x.status)));}catch(e){rej(new Error('YouTube error '+x.status));}};
+      x.onerror=function(){rej(new Error('Network error during the upload.'));};x.send(blob);
+    });
   }
   async function scheduleYT(btn,blobOv){
     if(BR()){toast('Posting is for the site owner. Press Save video instead.','error');return;}
