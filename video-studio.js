@@ -552,7 +552,7 @@
         tbBtn('tb-fwd','ti-arrow-bar-up','Forward')+tbBtn('tb-bwd','ti-arrow-bar-down','Back layer')+tbBtn('tb-del','ti-trash','Delete');
     }else{
       h=tbBtn('tb-vid','ti-video','Video')+tbBtn('tb-join','ti-video',NEXT?'Change video 2':'Add video after',!!NEXT,!B.el||B.img)+(NEXT?tbBtn('tb-unjoin','ti-x','Remove video 2'):'')+tbBtn('tb-cutm','ti-scissors','Cut out',CUTS.length>0,!B.el)+tbBtn('tb-logo','ti-star','Logo',false,!B.el)+tbBtn('tb-text','ti-typography','Text',false,!B.el)+tbBtn('tb-img','ti-photo','Photo',false,!B.el)+tbBtn('tb-pip','ti-picture-in-picture','Overlay',false,!B.el)+
-        (st.fmt==='banner'?tbBtn('tb-head','ti-heading','Headline',hsheet)+tbBtn('tb-hmv','ti-arrows-move',hmove?'Done':'Move headline',hmove)+(hmove&&st.ban==='mine'?tbBtn('tb-hrs','ti-restore','Reset spot',false):''):'')+tbBtn('tb-ban','ti-frame',st.fmt==='banner'?'Banner: '+bname(banOf(st.ban)):'Banner off',st.fmt==='banner')+tbBtn('tb-sp','ti-layout-columns','Split screen',spsheet||SP.on,!B.el)+tbBtn('tb-split','ti-cut','Auto-split',ssheet,!B.el)+tbBtn('tb-q','ti-adjustments',fastMode()?'Speed: Fast':'Speed: Best',fastMode())+tbBtn('tb-fit','ti-aspect-ratio',st.fit==='fill'?'Fill':'Fit all',false,!B.el)+tbBtn('tb-snd',st.snd?'ti-volume':'ti-volume-off',st.snd?'Sound on':'Sound off',!st.snd)+(st.fmt!=='banner'?tbBtn('tb-strip','ti-layout-sidebar',stripOn?'Side strip: On':'Side strip: Off',stripOn,!B.el):'')+tbBtn('tb-yta','ti-brand-youtube',ytAuto?'YouTube copy: On':'YouTube copy: Off',ytAuto,!B.el);
+        (st.fmt==='banner'?tbBtn('tb-head','ti-heading','Headline',hsheet)+tbBtn('tb-hmv','ti-arrows-move',hmove?'Done':'Move headline',hmove)+(hmove&&st.ban==='mine'?tbBtn('tb-hrs','ti-restore','Reset spot',false):''):'')+tbBtn('tb-ban','ti-frame',st.fmt==='banner'?'Banner: '+bname(banOf(st.ban)):'Banner off',st.fmt==='banner')+tbBtn('tb-sp','ti-layout-columns','Split screen',spsheet||SP.on,!B.el)+tbBtn('tb-split','ti-cut','Auto-split',ssheet,!B.el)+tbBtn('tb-q','ti-adjustments',fastMode()?'Speed: Fast':'Speed: Best',fastMode())+tbBtn('tb-fit','ti-aspect-ratio',st.fit==='fill'?'Fill':'Fit all',false,!B.el)+tbBtn('tb-snd',st.snd?'ti-volume':'ti-volume-off',st.snd?'Sound on':'Sound off',!st.snd)+(st.fmt!=='banner'?tbBtn('tb-strip','ti-layout-sidebar',stripOn?'Side strip: On':'Side strip: Off',stripOn,!B.el):'')+tbBtn('tb-yta','ti-brand-youtube',ytAuto?'YouTube copy: On':'YouTube copy: Off',ytAuto,!B.el)+tbBtn('tb-songs','ti-music','Songs');
     }
     tb.innerHTML=h;
   }
@@ -679,6 +679,7 @@
       v.onseeked=function(){draw();};v.onerror=function(){toast('That video could not be opened in the browser. Try an MP4.','error');};v.src=u;};
     $('vs-tb').addEventListener('click',function(e){
       var b=e.target.closest('button');if(!b||b.disabled)return;var id=b.id,l=sel&&get(sel);
+      if(id==='tb-songs'){openSongs();return;}
       if(id==='tb-join'){pickFile('vs-fj');return;}
       if(id==='tb-unjoin'){dropNext();toast('Video 2 removed.','success');toolbar();updTime();return;}
       if(id==='tb-vid'||id==='tb-first')pickFile('vs-fv');
@@ -1798,7 +1799,75 @@
     var blob=mux(vtrack,atrack);blob.hasSound=hasSound;return blob;
   }
   window.VSStillVideo=stillVideo;
-  window.__vsOpen=open;window.__ytUpload=ytUpload;
+  /* ---------- Songs finder: widely distributed songs (incl. Tanzania) + free-to-use music ---------- */
+  ICO['ti-music']='<path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>';
+  var SG={el:null,tab:'pop',q:'',aud:null,playing:''};
+  var SG_CHIPS=['Bongo Flava','Singeli','Diamond Platnumz','Harmonize','Zuchu','Alikiba','Rayvanny','Marioo','Nandy','Mbosso','Jux','Billnass','Taarab','Injili Tanzania'];
+  var SG_SITES=[['YouTube','https://www.youtube.com/results?search_query='],['Spotify','https://open.spotify.com/search/'],['Audiomack','https://audiomack.com/search?q='],['Boomplay','https://www.boomplay.com/search/default/'],['Mdundo','https://mdundo.com/search?q='],['Apple Music','https://music.apple.com/tz/search?term=']];
+  function sgEsc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+  function sgStop(){if(SG.aud){try{SG.aud.pause();}catch(e){}SG.aud=null;}SG.playing='';}
+  function sgPlay(url,btn){
+    if(SG.playing===url){sgStop();document.querySelectorAll('#vs-sg .pl').forEach(function(b){b.textContent='▶';});return;}
+    sgStop();document.querySelectorAll('#vs-sg .pl').forEach(function(b){b.textContent='▶';});
+    var a=new Audio(url);SG.aud=a;SG.playing=url;btn.textContent='⏸';
+    a.onended=function(){sgStop();btn.textContent='▶';};a.onerror=function(){sgStop();btn.textContent='▶';toast('This preview cannot be played.','error');};
+    a.play().catch(function(){sgStop();btn.textContent='▶';});}
+  function sgLinks(q){return '<div class="lk">'+SG_SITES.map(function(s){return '<a target="_blank" rel="noopener" href="'+s[1]+encodeURIComponent(q)+'">'+s[0]+'</a>';}).join('')+'</div>';}
+  async function sgSearch(){
+    var q=(SG.q||'').trim(),box=document.getElementById('sg-res');if(!box)return;
+    if(!q){box.innerHTML='<div class="sgm">Type a song or artist, or tap a name above.</div>';return;}
+    box.innerHTML='<div class="sgm">Searching…</div>';sgStop();
+    var html='';
+    try{
+      if(SG.tab==='pop'){
+        var r=await fetch('https://itunes.apple.com/search?media=music&entity=song&limit=25&country=TZ&term='+encodeURIComponent(q));
+        var j=await r.json(),rs=j.results||[];
+        if(!rs.length){r=await fetch('https://itunes.apple.com/search?media=music&entity=song&limit=25&term='+encodeURIComponent(q));j=await r.json();rs=j.results||[];}
+        html=rs.map(function(s){return '<div class="sr"><img src="'+sgEsc((s.artworkUrl60||'').replace('http:','https:'))+'" alt=""><div class="mt"><b>'+sgEsc(s.trackName)+'</b><span>'+sgEsc(s.artistName)+(s.collectionName?' · '+sgEsc(s.collectionName):'')+'</span></div>'+(s.previewUrl?'<button class="pl" data-u="'+sgEsc(s.previewUrl)+'">▶</button>':'')+'<a target="_blank" rel="noopener" href="'+sgEsc(s.trackViewUrl||'#')+'">Open</a></div>';}).join('');
+        if(!html)html='<div class="sgm">Nothing found here. Use the buttons below to search on Tanzanian and world music sites.</div>';
+        html+='<div class="sgm">Previews are 30 seconds. Find the full song on:</div>'+sgLinks(q);
+      }else{
+        var r2=await fetch('https://api.openverse.org/v1/audio/?page_size=25&q='+encodeURIComponent(q));
+        var j2=await r2.json(),rs2=j2.results||[];
+        html=rs2.map(function(s){var u=s.url||'';var m=Math.round((s.duration||0)/1000);return '<div class="sr"><div class="mt"><b>'+sgEsc(s.title||'Untitled')+'</b><span>'+sgEsc(s.creator||'')+' · '+sgEsc((s.license||'').toUpperCase())+(m?' · '+Math.floor(m/60)+':'+('0'+m%60).slice(-2):'')+'</span></div>'+(u?'<button class="pl" data-u="'+sgEsc(u)+'">▶</button>':'')+'<a target="_blank" rel="noopener" href="'+sgEsc(s.foreign_landing_url||u)+'">Get</a></div>';}).join('');
+        if(!html)html='<div class="sgm">No free music found for that. Try a mood like “upbeat”, “afro”, “drums”.</div>';
+        else html+='<div class="sgm">Free to use. Check the licence shown (CC BY = give the artist credit).</div>';
+      }
+    }catch(e){html='<div class="sgm">Could not load songs. Check your internet, or use the buttons below.</div>'+sgLinks(q);}
+    box.innerHTML=html;
+    box.querySelectorAll('.pl').forEach(function(b){b.onclick=function(){sgPlay(b.getAttribute('data-u'),b);};});}
+  function sgRender(){
+    var el=SG.el;if(!el)return;
+    el.innerHTML='<div class="sgh"><b>🎵 Find songs</b><button id="sg-x">✕</button></div>'+
+      '<div class="sgt"><button data-t="pop" class="'+(SG.tab==='pop'?'on':'')+'">Popular songs</button><button data-t="free" class="'+(SG.tab==='free'?'on':'')+'">Free to use</button></div>'+
+      '<form id="sg-f"><input id="sg-q" type="search" placeholder="Song or artist, e.g. Diamond Platnumz" value="'+sgEsc(SG.q)+'" autocomplete="off"><button>Search</button></form>'+
+      '<div class="ch">'+SG_CHIPS.map(function(c){return '<button type="button" data-c="'+sgEsc(c)+'">'+sgEsc(c)+'</button>';}).join('')+'</div>'+
+      '<div id="sg-res" class="res"></div>'+
+      '<div class="sgn">Popular songs belong to their artists and labels. Use them only with permission or a licence, or your post can be muted or removed. “Free to use” tracks are safe when you follow their licence.</div>'+
+      '<div class="sgm">Search the full catalogue on:</div><div id="sg-lk"></div>'+
+      '<div class="sgm">Free music with no copyright claims: <a target="_blank" rel="noopener" href="https://www.youtube.com/audiolibrary">YouTube Audio Library</a> · <a target="_blank" rel="noopener" href="https://pixabay.com/music/">Pixabay Music</a> · <a target="_blank" rel="noopener" href="https://freemusicarchive.org/">Free Music Archive</a></div>';
+    document.getElementById('sg-lk').innerHTML=sgLinks(SG.q||'Bongo Flava');
+    document.getElementById('sg-x').onclick=function(){sgStop();el.style.display='none';};
+    el.querySelectorAll('.sgt button').forEach(function(b){b.onclick=function(){SG.tab=b.getAttribute('data-t');sgRender();sgSearch();};});
+    el.querySelectorAll('.ch button').forEach(function(b){b.onclick=function(){SG.q=b.getAttribute('data-c');document.getElementById('sg-q').value=SG.q;document.getElementById('sg-lk').innerHTML=sgLinks(SG.q);sgSearch();};});
+    document.getElementById('sg-f').onsubmit=function(e){e.preventDefault();SG.q=document.getElementById('sg-q').value;document.getElementById('sg-lk').innerHTML=sgLinks(SG.q||'Bongo Flava');sgSearch();};
+    sgSearch();}
+  function openSongs(){
+    if(!SG.el){
+      var st2=document.createElement('style');
+      st2.textContent='#vs-sg{position:fixed;inset:0;z-index:100010;background:#0e1014;color:#e8eaee;overflow:auto;padding:max(.8rem,env(safe-area-inset-top)) .9rem 1.5rem;font:14px/1.35 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;-webkit-user-select:text;user-select:text}'+
+      '#vs-sg .sgh{display:flex;justify-content:space-between;align-items:center;font-size:1.1rem;margin-bottom:.6rem}#vs-sg .sgh button{background:#232733;color:#fff;border:0;border-radius:50%;width:38px;height:38px;font-size:1rem}'+
+      '#vs-sg .sgt{display:flex;gap:.4rem;margin-bottom:.6rem}#vs-sg .sgt button{flex:1;padding:.55rem;border:0;border-radius:10px;background:#1b1f2a;color:#cfd3dc;font-weight:600}#vs-sg .sgt button.on{background:#2065fe;color:#fff}'+
+      '#vs-sg form{display:flex;gap:.4rem}#vs-sg input{flex:1;min-width:0;padding:.65rem .8rem;border-radius:10px;border:1px solid #333a4a;background:#151822;color:#fff;font-size:16px}#vs-sg form button{padding:.65rem .9rem;border:0;border-radius:10px;background:#16d8e6;color:#06222a;font-weight:700}'+
+      '#vs-sg .ch{display:flex;gap:.35rem;overflow-x:auto;padding:.6rem 0;-webkit-overflow-scrolling:touch}#vs-sg .ch button{flex:0 0 auto;padding:.4rem .75rem;border:1px solid #333a4a;border-radius:999px;background:#151822;color:#e8eaee;font-size:.8rem}'+
+      '#vs-sg .sr{display:flex;align-items:center;gap:.6rem;padding:.5rem 0;border-bottom:1px solid #20242f}#vs-sg .sr img{width:44px;height:44px;border-radius:8px;object-fit:cover;background:#232733}#vs-sg .mt{flex:1;min-width:0;display:flex;flex-direction:column}#vs-sg .mt b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#vs-sg .mt span{font-size:.75rem;color:#9aa1b2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'+
+      '#vs-sg .pl{width:38px;height:38px;border-radius:50%;border:0;background:#2065fe;color:#fff;font-size:.9rem;flex:0 0 auto}#vs-sg .sr a{color:#16d8e6;font-size:.8rem;text-decoration:none;flex:0 0 auto;padding:.4rem .5rem}'+
+      '#vs-sg .sgm{color:#9aa1b2;font-size:.8rem;margin:.7rem 0 .4rem}#vs-sg .sgm a{color:#16d8e6}#vs-sg .sgn{background:#2a2110;color:#f5d77a;border-radius:10px;padding:.6rem .7rem;font-size:.78rem;margin-top:.8rem}'+
+      '#vs-sg .lk{display:flex;flex-wrap:wrap;gap:.4rem}#vs-sg .lk a{padding:.5rem .8rem;border-radius:10px;background:#1b1f2a;color:#fff;text-decoration:none;font-size:.85rem;border:1px solid #333a4a}';
+      document.head.appendChild(st2);
+      SG.el=document.createElement('div');SG.el.id='vs-sg';document.body.appendChild(SG.el);}
+    SG.el.style.display='block';sgRender();}
+  window.__vsOpen=open;window.__vsSongs=openSongs;window.__ytUpload=ytUpload;
   window.__vs={st:st,B:function(){return B;},L:function(){return L;},make:make,addLayer:addLayer,result:function(){return result;},seek:seek,toggleKf:toggleKf,sel:function(i){sel=i;},setProp:setProp,T:function(){return T;},evalL:evalL};
   var ob=document.getElementById('vs-open');if(ob)ob.addEventListener('click',open);
   /* direct link without login: index.html#studio opens the editor straight away (editing works without the database) */
