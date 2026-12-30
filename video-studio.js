@@ -489,8 +489,8 @@
     for(var i=L.length-1;i>=0;i--){var l=L[i],left=pad+l.t0*pps,bw=Math.max(24,(l.t1-l.t0)*pps),kfs='';
       l.kf.forEach(function(k){kfs+='<div class="kf" style="left:'+(pad+k.t*pps)+'px"></div>';});
       html+='<div class="row">'+kfs+'<div class="bar'+(l.id===sel?' sel':'')+'" data-id="'+l.id+'" style="left:'+left+'px;width:'+bw+'px;background:'+COLS[l.type]+'"><div class="e l" data-e="l"></div><span class="bi">'+sym(ICONS[l.type],14)+'</span>'+NAMES[l.type]+'<div class="e r" data-e="r"></div></div></div>';}
-    if(MU&&B.el&&B===MUB){MU.t1=Math.min(MU.t1,B.dur);if(MU.t0>MU.t1-0.3)MU.t0=Math.max(0,MU.t1-0.3);var mpl=pad+MU.t0*pps,mpw=Math.max(24,(MU.t1-MU.t0)*pps);
-      html+='<div class="row"><div class="bar'+(muSel?' sel':'')+'" data-mu="1" style="left:'+mpl+'px;width:'+mpw+'px;background:linear-gradient(90deg,#ff7a18,#e1306c)"><div class="e l" data-e="l"></div><span class="bi">'+sym('ti-music',14)+'</span>'+muEsc(MU.title)+'<div class="e r" data-e="r"></div></div></div>';}
+    if(B.el)MUS.forEach(function(m,mi){if(m.base!==B)return;m.t1=Math.min(m.t1,B.dur);if(m.t0>m.t1-0.3)m.t0=Math.max(0,m.t1-0.3);var mpl=pad+m.t0*pps,mpw=Math.max(24,(m.t1-m.t0)*pps);
+      html+='<div class="row"><div class="bar'+(muSel&&m===MU?' sel':'')+'" data-mu="'+(mi+1)+'" style="left:'+mpl+'px;width:'+mpw+'px;background:linear-gradient(90deg,#ff7a18,#e1306c)"><div class="e l" data-e="l"></div><span class="bi">'+sym('ti-music',14)+'</span>'+muEsc(m.title)+'<div class="e r" data-e="r"></div></div></div>';});
     tli.innerHTML=html;
     if(B.el)paintThumbs();
     setScroll();
@@ -515,7 +515,7 @@
     tli.addEventListener('pointerdown',function(ev){
       var t=ev.target,bar=t.closest&&t.closest('.bar');
       if(!(bar&&bar.getAttribute('data-mu')))muSel=false;
-      if(bar&&bar.getAttribute('data-mu')){if(!MU)return;muSel=true;clipSel=false;sel=null;panel=false;var de=t.getAttribute&&t.getAttribute('data-e');mode=de==='l'?'ms':de==='r'?'me':'mm';x0=ev.clientX;s0=MU.t0;e0=MU.t1;o0=MU.off;renderTL();toolbar();sheet();draw();}
+      if(bar&&bar.getAttribute('data-mu')){MU=MUS[+bar.getAttribute('data-mu')-1];if(!MU)return;muSel=true;clipSel=false;sel=null;panel=false;var de=t.getAttribute&&t.getAttribute('data-e');mode=de==='l'?'ms':de==='r'?'me':'mm';x0=ev.clientX;s0=MU.t0;e0=MU.t1;o0=MU.off;renderTL();toolbar();sheet();draw();}
       else if(t.id==='vs-hs'||t.id==='vs-he'){clipSel=true;sel=null;mode=t.id==='vs-hs'?'ts':'te';x0=ev.clientX;s0=B.start;e0=B.end;setPlaying(false);}
       else if(bar){l=get(+bar.getAttribute('data-id'));if(!l)return;clipSel=false;sel=l.id;mode=t.getAttribute&&t.getAttribute('data-e')==='l'?'ls':t.getAttribute&&t.getAttribute('data-e')==='r'?'le':'lm';x0=ev.clientX;s0=l.t0;e0=l.t1;renderTL();toolbar();sheet();draw();}
       else return;
@@ -553,7 +553,7 @@
   function tbBtn(id,icon,label,on,dis){return '<button id="'+id+'" class="'+(on?'on':'')+'"'+(dis?' disabled':'')+'><i>'+sym(icon)+'</i>'+label+'</button>';}
   function toolbar(){
     var tb=$('vs-tb');if(!tb)return;var l=sel&&get(sel),h='';
-    if(muSel&&MU&&!l){tb.innerHTML=tbBtn('tb-mdone','ti-chevron-left','Back')+tbBtn('tb-mchg','ti-music','Change song')+tbBtn('tb-mdel','ti-trash','Remove song');return;}
+    if(muSel&&MU&&!l){tb.innerHTML=tbBtn('tb-mdone','ti-chevron-left','Back')+tbBtn('tb-mchg','ti-music',MUS.length<MUMAX?'Add another song':'Songs: '+MUMAX+' of '+MUMAX,false,MUS.length>=MUMAX)+tbBtn('tb-mfit','ti-aspect-ratio','Fit to video')+tbBtn('tb-mdel','ti-trash','Remove song');return;}
     if(clipSel&&!l){
       h=tbBtn('tb-cdone','ti-chevron-left','Back')+tbBtn('tb-cc1','ti-scissors',cutMark===null?'Cut from here':'Cut starts '+fmt(cutMark),cutMark!==null)+tbBtn('tb-cc2','ti-scissors','Cut to here',false,cutMark===null)+tbBtn('tb-cundo','ti-arrow-back-up','Undo cut',false,!CUTS.length)+tbBtn('tb-cs','ti-cut','Start here')+tbBtn('tb-ce','ti-cut','End here')+tbBtn('tb-cfull','ti-reset','Full video')+tbBtn('tb-fit','ti-aspect-ratio',st.fit==='fill'?'Fill':'Fit all')+tbBtn('tb-snd',st.snd?'ti-volume':'ti-volume-off',st.snd?'Sound on':'Sound off',!st.snd);
     }else if(l){
@@ -692,6 +692,7 @@
     $('vs-tb').addEventListener('click',function(e){
       var b=e.target.closest('button');if(!b||b.disabled)return;var id=b.id,l=sel&&get(sel);
       if(id==='tb-songs'||id==='tb-mchg'){openSongs();return;}
+      if(id==='tb-mfit'){if(MU){muFit(MU);renderTL();toast('Song now fits the video.','success');}return;}
       if(id==='tb-mdone'){muSel=false;renderTL();toolbar();sheet();draw();return;}
       if(id==='tb-mdel'){muDrop();renderTL();toolbar();sheet();draw();toast('Song removed.','success');return;}
       if(id==='tb-join'){pickFile('vs-fj');return;}
@@ -1204,7 +1205,7 @@
       setPlaying(false);if(B.url)URL.revokeObjectURL(B.url);if(B.el&&B.el!==v)unhold(B.el);
       B={zoom:1,px:0,py:0,file:file,url:url,el:v,w:v.videoWidth,h:v.videoHeight,dur:v.duration,start:0,end:v.duration};
       st.pps=v.duration>300?clamp(4000/v.duration,1,20):clamp(Math.round(Math.min(160,Math.max(20,260/v.duration*1.0))),20,160);if(v.duration<8)st.pps=90;
-      if(MU){MUB=B;MU.t0=0;MU.t1=Math.min(v.duration,MU.dur-MU.off);}T=0;$('vs-empty').style.display='none';v.currentTime=0.05;thumb=null;L=L.filter(function(x){return x.type!=='logo'||!x.auto;});renderTL();toolbar();updTime();buildThumbs();
+      MUS.forEach(function(m){m.base=B;m.t0=0;m.t1=Math.min(v.duration,m.dur-m.off);});MUB=B;T=0;$('vs-empty').style.display='none';v.currentTime=0.05;thumb=null;L=L.filter(function(x){return x.type!=='logo'||!x.auto;});renderTL();toolbar();updTime();buildThumbs();
       if(st.fmt==='banner'&&!L.some(function(x){return x.type==='logo';})){var lg=addLayer({type:'logo',auto:true,col:false,w:20,x:.14,y:.60,t0:0,t1:B.dur});sel=null;panel=false;renderTL();toolbar();sheet();draw();}
       if(v.videoWidth>v.videoHeight&&st.fmt==='9:16')toast('This video is wide. Try "Fit all" or the 16:9 size.','success');
     };
@@ -1283,8 +1284,8 @@
       venc.configure(vcfg);
       var hasSound=false;
       var capture=st.snd&&!retry&&!!window.AudioEncoder&&!!window.AudioData&&'requestVideoFrameCallback' in HTMLVideoElement.prototype&&(B.file.size>150*1048576||B.dur>900||(isPhone()&&(B.file.size>30*1048576||B.dur>120))),capOn=false,capCtx=null,capN=0,capWant=Math.round(dur*48000);
-      var muOn=!!MU&&B===MUB&&!!MU.buf;
-      if(MU&&B===MUB&&!MU.buf)toast('The song is NOT in the saved video (its website blocks it). Download it and use “Add song from my phone”.','error');
+      var mts=MUS.filter(function(m){return m.base===B&&m.buf;}),muOn=mts.length>0;
+      if(MUS.some(function(m){return m.base===B&&!m.buf;}))toast('The song is NOT in the saved video (its website blocks it). Download it and use “Add song from my phone”.','error');
       if(capture&&muOn){muOn=false;toast('Music is not added to very long videos on this phone.','error');}
       if((st.snd||muOn)&&window.AudioEncoder&&window.AudioData&&!capture){
         showProg(true,0,'Reading the sound…');
@@ -1303,14 +1304,14 @@
             aenc.configure(acfg);
             var step=4800,chans=[],outS=0,segs=keptSegs();
             for(i=0;i<ch;i++)chans.push(buf?buf.getChannelData(Math.min(i,buf.numberOfChannels-1)):null);
-            var mch=[],mvol=muOn?MU.vol:0,mlen=muOn?MU.buf.length:0;if(muOn)for(i=0;i<ch;i++)mch.push(MU.buf.getChannelData(Math.min(i,MU.buf.numberOfChannels-1)));
+            var mtr=mts.map(function(m){var cc=[],q;for(q=0;q<ch;q++)cc.push(m.buf.getChannelData(Math.min(q,m.buf.numberOfChannels-1)));return {m:m,c:cc,n:m.buf.length};});
             var totS=buf?buf.length:Math.floor(B.dur*sr);
             for(var sg=0;sg<segs.length;sg++){
               var s0=Math.floor(segs[sg].a*sr),s1=Math.min(totS,Math.floor(segs[sg].b*sr));
               for(var p=s0;p<s1;p+=step){
                 var m=Math.min(step,s1-p),pl=new Float32Array(m*ch);
                 for(i=0;i<ch;i++)if(chans[i])pl.set(chans[i].subarray(p,p+m),i*m);
-                if(muOn){var ts0=MU.t0*sr,ts1=MU.t1*sr;if(p+m>ts0&&p<ts1){for(var jj=0;jj<m;jj++){var ps=p+jj;if(ps<ts0||ps>=ts1)continue;var mi=Math.floor(ps-ts0+MU.off*sr);if(mi>=mlen)break;var gn=mvol*Math.min(1,(ts1-ps)/(0.8*sr));for(i=0;i<ch;i++){var vv=pl[i*m+jj]+mch[i][mi]*gn;pl[i*m+jj]=vv>1?1:vv<-1?-1:vv;}}}}
+                if(muOn)for(var mq=0;mq<mtr.length;mq++){var mm=mtr[mq].m,mc=mtr[mq].c,ts0=mm.t0*sr,ts1=mm.t1*sr;if(p+m>ts0&&p<ts1){for(var jj=0;jj<m;jj++){var ps=p+jj;if(ps<ts0||ps>=ts1)continue;var mi=Math.floor(ps-ts0+mm.off*sr);if(mi>=mtr[mq].n)break;var gn=mm.vol*Math.min(1,(ts1-ps)/(0.8*sr));for(i=0;i<ch;i++){var vv=pl[i*m+jj]+mc[i][mi]*gn;pl[i*m+jj]=vv>1?1:vv<-1?-1:vv;}}}}
                 var ad=new AudioData({format:'f32-planar',sampleRate:sr,numberOfFrames:m,numberOfChannels:ch,timestamp:Math.round(outS*1e6/sr),data:pl});
                 aenc.encode(ad);ad.close();outS+=m;
                 while(aenc.encodeQueueSize>20)await new Promise(function(r){setTimeout(r,5);});
@@ -1821,19 +1822,20 @@
   }
   window.VSStillVideo=stillVideo;
   /* ---------- Music track (like Instagram): a song on its own timeline row ---------- */
-  var MU=null,MUB=null,muSel=false;
+  var MUS=[],MU=null,MUB=null,muSel=false,MUMAX=3;
   function muEsc(x){return String(x==null?'':x).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
-  function muDrop(){if(!MU)return;try{MU.aud.pause();}catch(e){}try{if(/^blob:/.test(MU.url))URL.revokeObjectURL(MU.url);}catch(e){}MU=null;muSel=false;}
+  function muDrop(){if(!MU)return;try{MU.aud.pause();}catch(e){}try{if(/^blob:/.test(MU.url))URL.revokeObjectURL(MU.url);}catch(e){}var ix=MUS.indexOf(MU);if(ix>=0)MUS.splice(ix,1);MU=MUS.length?MUS[MUS.length-1]:null;if(!MU)muSel=false;}
   function muPlay(){
-    if(!MU||!MU.aud)return;var a=MU.aud;a.volume=MU.vol;
-    if(playing&&!PH&&B===MUB&&T>=MU.t0&&T<MU.t1){var w=MU.off+(T-MU.t0);
-      if(a.paused||Math.abs(a.currentTime-w)>0.35){try{a.currentTime=w;}catch(e){}}
-      if(a.paused){var pr=a.play();if(pr&&pr.catch)pr.catch(function(){});}
-    }else if(!a.paused)a.pause();}
-  function muUnlock(){if(!MU||!MU.aud)return;var a=MU.aud;if(playing&&T>=MU.t0&&T<MU.t1)return;try{a.muted=true;var pr=a.play();if(pr&&pr.then)pr.then(function(){a.pause();a.muted=false;}).catch(function(){a.muted=false;});else{a.pause();a.muted=false;}}catch(e){a.muted=false;}}
+    MUS.forEach(function(m){if(!m.aud)return;var a=m.aud;a.volume=m.vol;
+      if(playing&&!PH&&m.base===B&&T>=m.t0&&T<m.t1){var w=m.off+(T-m.t0);
+        if(a.paused||Math.abs(a.currentTime-w)>0.35){try{a.currentTime=w;}catch(e){}}
+        if(a.paused){var pr=a.play();if(pr&&pr.catch)pr.catch(function(){});}
+      }else if(!a.paused)a.pause();});}
+  function muUnlock(){MUS.forEach(function(m){var a=m.aud;if(!a||(playing&&T>=m.t0&&T<m.t1))return;try{a.muted=true;var pr=a.play();if(pr&&pr.then)pr.then(function(){a.pause();a.muted=false;}).catch(function(){a.muted=false;});else{a.pause();a.muted=false;}}catch(e){a.muted=false;}});}
   function muDecode(ab){return new Promise(function(res,rej){var oc=new (window.OfflineAudioContext||window.webkitOfflineAudioContext)(2,1,48000);var pr=oc.decodeAudioData(ab,res,rej);if(pr&&pr.catch)pr.catch(rej);});}
   async function addSong(src,title,artist,kdur){
     if(!B.el){toast('Add your video first, then add a song.','error');return false;}
+    if(MUS.length>=MUMAX){toast('You can add up to '+MUMAX+' songs. Tap a pink bar and choose “Remove song” first.','error');return false;}
     toast('Adding song…','success');
     var blob;
     try{if(src&&src.size!==undefined)blob=src;else{var rs=await fetch(src);if(!rs.ok)throw new Error('http');blob=await rs.blob();}}
@@ -1844,17 +1846,17 @@
       if(typeof src==='string'&&kdur){url=src;warn='Added to the timeline for preview, but this song\'s website blocks saving it into the video. To save it in the video: download the song, then tap “Add song from my phone”.';}
       else{toast('This song could not be read. Try an MP3 or M4A file.','error');return false;}
     }else{
-      if(buf.duration>720){toast('That song is too long (over 12 minutes).','error');return false;}
+      if(buf.duration>3600){toast('That sound is too long (over 1 hour).','error');return false;}
       url=URL.createObjectURL(blob);}
-    muDrop();
     a.preload='auto';a.src=url;
     var sdur=buf?buf.duration:kdur;
     var t0=clamp(T,0,B.dur);if(B.dur-t0<1)t0=0;
-    MU={title:title||'Song',artist:artist||'',url:url,buf:buf,dur:sdur,off:0,t0:t0,t1:Math.min(B.dur,t0+sdur),vol:1,aud:a};MUB=B;
+    MU={title:title||'Song',artist:artist||'',url:url,buf:buf,dur:sdur,off:0,t0:t0,t1:Math.min(B.dur,t0+sdur),vol:1,aud:a,base:B};MUS.push(MU);MUB=B;
     muSel=true;sel=null;clipSel=false;panel=false;renderTL();toolbar();sheet();draw();
     toast(warn||'Song added. Drag the pink bar to move it, drag its ends to trim.',warn?'error':'success');return true;}
+  function muFit(m){m.t0=0;m.off=Math.min(m.off,Math.max(0,m.dur-0.5));m.t1=Math.min(B.dur,m.t0+(m.dur-m.off));}
   function muSheet(sh){
-    sh.innerHTML='<div style="color:#c5cad3;font-size:.8rem;margin-bottom:.3rem">🎵 '+muEsc(MU.title)+(MU.artist?' · '+muEsc(MU.artist):'')+'<br>Drag the bar on the timeline to move it. Drag its ends to trim.</div><div class="sl"><span>Volume</span><input type="range" id="sh-mv" min="0" max="100" value="'+Math.round(MU.vol*100)+'"></div>';
+    sh.innerHTML='<div style="color:#c5cad3;font-size:.8rem;margin-bottom:.3rem">🎵 '+muEsc(MU.title)+(MU.artist?' · '+muEsc(MU.artist):'')+'<br>Drag the bar to move it, drag its ends to trim. You can add up to '+MUMAX+' songs.</div><div class="sl"><span>Volume</span><input type="range" id="sh-mv" min="0" max="100" value="'+Math.round(MU.vol*100)+'"></div>';
     sh.style.display='';$('sh-mv').addEventListener('input',function(e){if(MU){MU.vol=+e.target.value/100;MU.aud.volume=MU.vol;}});sizeCv();}
   /* ---------- Songs finder: widely distributed songs (incl. Tanzania) + free-to-use music ---------- */
   ICO['ti-music']='<path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>';
