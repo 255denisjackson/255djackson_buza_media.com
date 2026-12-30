@@ -726,6 +726,7 @@ nav{background:var(--primary);color:#fff;position:-webkit-sticky;position:sticky
     <button class="engage-btn" id="like-btn" onclick="toggleLike()"><i class="ti ti-heart" aria-hidden="true"></i> <span id="like-count">0</span> Like</button>
     <button class="engage-btn" onclick="downloadPostCard()"><i class="ti ti-download" aria-hidden="true"></i> Download banner</button>
     <button class="engage-btn hidden" id="push-social-btn" onclick="pushToSocial(currentArticleId,this)"><i class="ti ti-send" aria-hidden="true"></i> <span>Post to social</span></button>
+    <button class="engage-btn hidden" id="push-yt-btn" onclick="pushToYouTube(currentArticleId,this)"><i class="ti ti-brand-youtube" aria-hidden="true"></i> <span>Post to YouTube</span></button>
     <button class="engage-btn hidden" id="use-banner-btn" onclick="useArticleInBanner(this)"><i class="ti ti-photo-edit" aria-hidden="true"></i> <span>Use in banner</span></button>
     <button class="engage-btn hidden" id="download-video-btn" onclick="downloadVideo()"><i class="ti ti-video" aria-hidden="true"></i> Download video</button>
     <div class="share-wrap">
@@ -1788,6 +1789,26 @@ function saveLikes(){try{localStorage.setItem(LIKES_KEY,JSON.stringify(likesStor
 const viewedThisSession=new Set();
 function kickSocialPoster(){ // ask the server to design + post the card right away (the 2-minute schedule is the safety net)
   try{window.sheetInvoke('social-poster',{}).catch(function(){});}catch(e){}
+}
+async function pushToYouTube(id,btn){ // admin only: post this story's video to the connected YouTube channel (through Neon). Stories without a video open Video Studio.
+  if(!isLoggedIn||!id)return;
+  const p=(typeof posts!=='undefined'?posts:[]).find(x=>String(x.id)===String(id));
+  if(!p){showToast('Open the post first, then press Post to YouTube.','error');return;}
+  if(!p.video){showToast('This post has no video yet. Make one in Video Studio, then press "Post to YouTube" there.','success');if(window.__vsOpen)window.__vsOpen();return;}
+  if(!window.__ytUpload){showToast('Open Video Studio once so the YouTube poster loads, then try again.','error');if(window.__vsOpen)window.__vsOpen();return;}
+  const label=btn&&btn.querySelector('span'),old=btn?btn.innerHTML:'';
+  if(btn){if(btn.dataset.busy)return;btn.dataset.busy='1';btn.disabled=true;if(label)label.textContent='Uploading…';else btn.innerHTML='<i class="ti ti-loader-2" aria-hidden="true"></i>';}
+  try{
+    showToast('Getting the video…','success');
+    let r=await fetch(p.video).catch(()=>null);
+    if(!r||!r.ok)r=await fetch('https://wsrv.nl/?url='+encodeURIComponent(String(p.video).replace(/^https?:\/\//,'')));
+    if(!r||!r.ok)throw new Error('The video could not be downloaded from its address.');
+    const blob=await r.blob();
+    const title=String(p.title||'Buza Media').slice(0,100),desc=(p.subtitle?p.subtitle+'\n\n':'')+'Soma zaidi: https://buzamedia.com';
+    const vid=await window.__ytUpload(blob.type==='video/mp4'?blob:new Blob([blob],{type:'video/mp4'}),title,desc+(p.video?'':'' ),pc=>{if(label)label.textContent='Uploading '+pc+'%';});
+    showToast('Posted on YouTube: https://youtu.be/'+vid,'success');
+  }catch(e){showToast('Could not post to YouTube: '+String((e&&e.message)||e).slice(0,140),'error');}
+  if(btn){delete btn.dataset.busy;btn.disabled=false;btn.innerHTML=old;}
 }
 async function pushToSocial(id,btn){ // admin only: send this post to the connected social pages right now
   if(!isLoggedIn||!id)return;
@@ -3598,6 +3619,7 @@ function openArticle(id,asEntry){
   document.getElementById('article-hero').classList.toggle('portrait',p.orientation==='portrait');
   document.getElementById('download-video-btn').classList.toggle('hidden',!(p.mediaType==='video'&&p.video)||!!ytId);
   document.getElementById('push-social-btn').classList.toggle('hidden',!(isLoggedIn&&p.status==='published'));
+  {const yb=document.getElementById('push-yt-btn');if(yb)yb.classList.toggle('hidden',!(isLoggedIn&&p.status==='published'));}
   {const ub=document.getElementById('use-banner-btn');if(ub)ub.classList.toggle('hidden',!(isLoggedIn&&p.photo));}
   renderArticleText(id);
   document.getElementById('view-public').classList.add('hidden');
@@ -3732,6 +3754,7 @@ async function doLogout(){
   try{await sb.auth.signOut();}catch(e){}
   isLoggedIn=false;
   const psb=document.getElementById('push-social-btn');if(psb)psb.classList.add('hidden');
+  {const ypb=document.getElementById('push-yt-btn');if(ypb)ypb.classList.add('hidden');}
   {const ub=document.getElementById('use-banner-btn');if(ub)ub.classList.add('hidden');}
   renderNavLoggedOut();
   goHome();
@@ -4020,7 +4043,7 @@ function renderPostsTable(){
     <td style="font-size:.74rem;color:var(--muted)">${fmtDateShort(p.date)}</td>
     <td><div style="display:flex;gap:.3rem">
       <button class="btn btn-sm btn-secondary" onclick="openEdit('${p.id}')"><i class="ti ti-edit" aria-hidden="true"></i></button>
-      ${p.status==='published'?`<button class="btn btn-sm btn-secondary" title="Post to social media" onclick="pushToSocial('${p.id}',this)"><i class="ti ti-send" aria-hidden="true"></i></button>`:''}
+      ${p.status==='published'?`<button class="btn btn-sm btn-secondary" title="Post to social media" onclick="pushToSocial('${p.id}',this)"><i class="ti ti-send" aria-hidden="true"></i></button><button class="btn btn-sm btn-secondary" title="Post to YouTube" onclick="pushToYouTube('${p.id}',this)"><i class="ti ti-brand-youtube" aria-hidden="true"></i></button>`:''}
       <button class="btn btn-sm btn-secondary" style="font-size:.7rem" onclick="toggleStatus('${p.id}')">${p.status==='published'?'Unpublish':'Publish'}</button>
       <button class="btn btn-sm btn-danger" onclick="deletePost('${p.id}')"><i class="ti ti-trash" aria-hidden="true"></i></button>
     </div></td>
@@ -4036,7 +4059,7 @@ function renderPostsTable(){
       </div>
       <div class="post-card-item-actions">
         <button class="btn btn-sm btn-secondary" onclick="openEdit('${p.id}')"><i class="ti ti-edit" aria-hidden="true"></i> Edit</button>
-        ${p.status==='published'?`<button class="btn btn-sm btn-secondary" onclick="pushToSocial('${p.id}',this)"><i class="ti ti-send" aria-hidden="true"></i> Post to social</button>`:''}
+        ${p.status==='published'?`<button class="btn btn-sm btn-secondary" onclick="pushToSocial('${p.id}',this)"><i class="ti ti-send" aria-hidden="true"></i> Post to social</button> <button class="btn btn-sm btn-secondary" onclick="pushToYouTube('${p.id}',this)"><i class="ti ti-brand-youtube" aria-hidden="true"></i> Post to YouTube</button>`:''}
         <button class="btn btn-sm btn-secondary" onclick="toggleStatus('${p.id}')">${p.status==='published'?'Unpublish':'Publish'}</button>
         <button class="btn btn-sm btn-danger" onclick="deletePost('${p.id}')"><i class="ti ti-trash" aria-hidden="true"></i></button>
       </div>
@@ -5921,7 +5944,7 @@ setInterval(function(){
   box.addEventListener('toggle',function(){if(box.open)boot();});
 })();
 </script>
-<script src="video-studio.js?v=20261229b" defer></script>
+<script src="video-studio.js?v=20261230b" defer></script>
 <script src="youtube-schedule.js?v=20261230a" defer></script>
 <script src="igschedule.js?v=20261205a" defer></script>
 <script src="tiktok-schedule.js" defer></script>

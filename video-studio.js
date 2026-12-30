@@ -1798,7 +1798,7 @@
     var blob=mux(vtrack,atrack);blob.hasSound=hasSound;return blob;
   }
   window.VSStillVideo=stillVideo;
-  window.__vsOpen=open;
+  window.__vsOpen=open;window.__ytUpload=ytUpload;
   window.__vs={st:st,B:function(){return B;},L:function(){return L;},make:make,addLayer:addLayer,result:function(){return result;},seek:seek,toggleKf:toggleKf,sel:function(i){sel=i;},setProp:setProp,T:function(){return T;},evalL:evalL};
   var ob=document.getElementById('vs-open');if(ob)ob.addEventListener('click',open);
   /* direct link without login: index.html#studio opens the editor straight away (editing works without the database) */
