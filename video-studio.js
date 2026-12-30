@@ -1931,7 +1931,7 @@
       document.head.appendChild(st2);
       SG.el=document.createElement('div');SG.el.id='vs-sg';document.body.appendChild(SG.el);}
     SG.el.style.display='block';sgRender();}
-  window.__vsOpen=open;window.__vsSongs=openSongs;window.__ytUpload=ytUpload;
+  window.__vsOpen=open;window.__vsSongs=openSongs;window.__ytUpload=ytUpload;window.__vsStill=stillVideo;
   window.__vs={st:st,B:function(){return B;},L:function(){return L;},make:make,addLayer:addLayer,result:function(){return result;},seek:seek,toggleKf:toggleKf,sel:function(i){sel=i;},setProp:setProp,T:function(){return T;},evalL:evalL};
   var ob=document.getElementById('vs-open');if(ob)ob.addEventListener('click',open);
   /* direct link without login: index.html#studio opens the editor straight away (editing works without the database) */
