@@ -1284,6 +1284,7 @@
       var hasSound=false;
       var capture=st.snd&&!retry&&!!window.AudioEncoder&&!!window.AudioData&&'requestVideoFrameCallback' in HTMLVideoElement.prototype&&(B.file.size>150*1048576||B.dur>900||(isPhone()&&(B.file.size>30*1048576||B.dur>120))),capOn=false,capCtx=null,capN=0,capWant=Math.round(dur*48000);
       var muOn=!!MU&&B===MUB&&!!MU.buf;
+      if(MU&&B===MUB&&!MU.buf)toast('The song is NOT in the saved video (its website blocks it). Download it and use “Add song from my phone”.','error');
       if(capture&&muOn){muOn=false;toast('Music is not added to very long videos on this phone.','error');}
       if((st.snd||muOn)&&window.AudioEncoder&&window.AudioData&&!capture){
         showProg(true,0,'Reading the sound…');
@@ -1822,7 +1823,7 @@
   /* ---------- Music track (like Instagram): a song on its own timeline row ---------- */
   var MU=null,MUB=null,muSel=false;
   function muEsc(x){return String(x==null?'':x).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
-  function muDrop(){if(!MU)return;try{MU.aud.pause();}catch(e){}try{URL.revokeObjectURL(MU.url);}catch(e){}MU=null;muSel=false;}
+  function muDrop(){if(!MU)return;try{MU.aud.pause();}catch(e){}try{if(/^blob:/.test(MU.url))URL.revokeObjectURL(MU.url);}catch(e){}MU=null;muSel=false;}
   function muPlay(){
     if(!MU||!MU.aud)return;var a=MU.aud;a.volume=MU.vol;
     if(playing&&!PH&&B===MUB&&T>=MU.t0&&T<MU.t1){var w=MU.off+(T-MU.t0);
@@ -1831,20 +1832,27 @@
     }else if(!a.paused)a.pause();}
   function muUnlock(){if(!MU||!MU.aud)return;var a=MU.aud;if(playing&&T>=MU.t0&&T<MU.t1)return;try{a.muted=true;var pr=a.play();if(pr&&pr.then)pr.then(function(){a.pause();a.muted=false;}).catch(function(){a.muted=false;});else{a.pause();a.muted=false;}}catch(e){a.muted=false;}}
   function muDecode(ab){return new Promise(function(res,rej){var oc=new (window.OfflineAudioContext||window.webkitOfflineAudioContext)(2,1,48000);var pr=oc.decodeAudioData(ab,res,rej);if(pr&&pr.catch)pr.catch(rej);});}
-  async function addSong(src,title,artist){
+  async function addSong(src,title,artist,kdur){
     if(!B.el){toast('Add your video first, then add a song.','error');return false;}
     toast('Adding song…','success');
     var blob;
     try{if(src&&src.size!==undefined)blob=src;else{var rs=await fetch(src);if(!rs.ok)throw new Error('http');blob=await rs.blob();}}
-    catch(e){toast('This song cannot be added from here (its website blocks it). Download it, then tap “Add song from my phone”.','error');return false;}
-    var buf;try{buf=await muDecode(await blob.arrayBuffer());}catch(e){toast('This song could not be read. Try an MP3 or M4A file.','error');return false;}
-    if(buf.duration>720){toast('That song is too long (over 12 minutes).','error');return false;}
+    catch(e){blob=null;}
+    var buf=null,url,a=new Audio(),warn='';
+    if(blob){try{buf=await muDecode(await blob.arrayBuffer());}catch(e){buf=null;}}
+    if(!blob||!buf){
+      if(typeof src==='string'&&kdur){url=src;warn='Added to the timeline for preview, but this song\'s website blocks saving it into the video. To save it in the video: download the song, then tap “Add song from my phone”.';}
+      else{toast('This song could not be read. Try an MP3 or M4A file.','error');return false;}
+    }else{
+      if(buf.duration>720){toast('That song is too long (over 12 minutes).','error');return false;}
+      url=URL.createObjectURL(blob);}
     muDrop();
-    var url=URL.createObjectURL(blob),a=new Audio();a.preload='auto';a.src=url;
+    a.preload='auto';a.src=url;
+    var sdur=buf?buf.duration:kdur;
     var t0=clamp(T,0,B.dur);if(B.dur-t0<1)t0=0;
-    MU={title:title||'Song',artist:artist||'',url:url,buf:buf,dur:buf.duration,off:0,t0:t0,t1:Math.min(B.dur,t0+buf.duration),vol:1,aud:a};MUB=B;
+    MU={title:title||'Song',artist:artist||'',url:url,buf:buf,dur:sdur,off:0,t0:t0,t1:Math.min(B.dur,t0+sdur),vol:1,aud:a};MUB=B;
     muSel=true;sel=null;clipSel=false;panel=false;renderTL();toolbar();sheet();draw();
-    toast('Song added. Drag the pink bar to move it, drag its ends to trim.','success');return true;}
+    toast(warn||'Song added. Drag the pink bar to move it, drag its ends to trim.',warn?'error':'success');return true;}
   function muSheet(sh){
     sh.innerHTML='<div style="color:#c5cad3;font-size:.8rem;margin-bottom:.3rem">🎵 '+muEsc(MU.title)+(MU.artist?' · '+muEsc(MU.artist):'')+'<br>Drag the bar on the timeline to move it. Drag its ends to trim.</div><div class="sl"><span>Volume</span><input type="range" id="sh-mv" min="0" max="100" value="'+Math.round(MU.vol*100)+'"></div>';
     sh.style.display='';$('sh-mv').addEventListener('input',function(e){if(MU){MU.vol=+e.target.value/100;MU.aud.volume=MU.vol;}});sizeCv();}
@@ -1872,21 +1880,21 @@
         var r=await fetch('https://itunes.apple.com/search?media=music&entity=song&limit=25&country=TZ&term='+encodeURIComponent(q));
         var j=await r.json(),rs=j.results||[];
         if(!rs.length){r=await fetch('https://itunes.apple.com/search?media=music&entity=song&limit=25&term='+encodeURIComponent(q));j=await r.json();rs=j.results||[];}
-        html=rs.map(function(s){return '<div class="sr"><img src="'+sgEsc((s.artworkUrl60||'').replace('http:','https:'))+'" alt=""><div class="mt" data-add="'+sgEsc(s.previewUrl||'')+'" data-n="'+sgEsc(s.trackName)+'" data-a="'+sgEsc(s.artistName)+'"><b>'+sgEsc(s.trackName)+'</b><span>'+sgEsc(s.artistName)+' · tap to add (30 s clip)</span></div>'+(s.previewUrl?'<button class="pl" data-u="'+sgEsc(s.previewUrl)+'">▶</button>':'')+'<a target="_blank" rel="noopener" href="'+sgEsc(s.trackViewUrl||'#')+'">Open</a></div>';}).join('');
+        html=rs.map(function(s){return '<div class="sr"><img src="'+sgEsc((s.artworkUrl60||'').replace('http:','https:'))+'" alt=""><div class="mt" data-add="'+sgEsc(s.previewUrl||'')+'" data-d="30" data-n="'+sgEsc(s.trackName)+'" data-a="'+sgEsc(s.artistName)+'"><b>'+sgEsc(s.trackName)+'</b><span>'+sgEsc(s.artistName)+' · tap to add (30 s clip)</span></div>'+(s.previewUrl?'<button class="pl" data-u="'+sgEsc(s.previewUrl)+'">▶</button>':'')+'<a target="_blank" rel="noopener" href="'+sgEsc(s.trackViewUrl||'#')+'">Info ↗</a></div>';}).join('');
         if(!html)html='<div class="sgm">Nothing found here. Use the buttons below to search on Tanzanian and world music sites.</div>';
         html+='<div class="sgm">Previews are 30 seconds. Find the full song on:</div>'+sgLinks(q);
       }else{
         var r2=await fetch('https://api.openverse.org/v1/audio/?page_size=25&q='+encodeURIComponent(q));
         var j2=await r2.json(),rs2=j2.results||[];
-        html=rs2.map(function(s){var u=s.url||'';var m=Math.round((s.duration||0)/1000);return '<div class="sr"><div class="mt" data-add="'+sgEsc(u)+'" data-n="'+sgEsc(s.title||'Song')+'" data-a="'+sgEsc(s.creator||'')+'"><b>'+sgEsc(s.title||'Untitled')+'</b><span>'+sgEsc(s.creator||'')+' · '+sgEsc((s.license||'').toUpperCase())+(m?' · '+Math.floor(m/60)+':'+('0'+m%60).slice(-2):'')+'</span></div>'+(u?'<button class="pl" data-u="'+sgEsc(u)+'">▶</button>':'')+'<a target="_blank" rel="noopener" href="'+sgEsc(s.foreign_landing_url||u)+'">Get</a></div>';}).join('');
+        html=rs2.map(function(s){var u=s.url||'';var m=Math.round((s.duration||0)/1000);return '<div class="sr"><div class="mt" data-add="'+sgEsc(u)+'" data-d="'+Math.round((s.duration||0)/1000)+'" data-n="'+sgEsc(s.title||'Song')+'" data-a="'+sgEsc(s.creator||'')+'"><b>'+sgEsc(s.title||'Untitled')+'</b><span>'+sgEsc(s.creator||'')+' · '+sgEsc((s.license||'').toUpperCase())+(m?' · '+Math.floor(m/60)+':'+('0'+m%60).slice(-2):'')+'</span></div>'+(u?'<button class="pl" data-u="'+sgEsc(u)+'">▶</button>':'')+'<a target="_blank" rel="noopener" href="'+sgEsc(s.foreign_landing_url||u)+'">Info ↗</a></div>';}).join('');
         if(!html)html='<div class="sgm">No free music found for that. Try a mood like “upbeat”, “afro”, “drums”.</div>';
         else html+='<div class="sgm">Free to use. Check the licence shown (CC BY = give the artist credit).</div>';
       }
     }catch(e){html='<div class="sgm">Could not load songs. Check your internet, or use the buttons below.</div>'+sgLinks(q);}
     box.innerHTML=html;
     box.querySelectorAll('.pl').forEach(function(b){b.onclick=function(){sgPlay(b.getAttribute('data-u'),b);};});
-    box.querySelectorAll('.mt[data-add]').forEach(function(m){m.onclick=async function(){var u=m.getAttribute('data-add');if(!u){toast('No clip for this one. Use the buttons below.','error');return;}sgStop();
-      var ok=await addSong(u,m.getAttribute('data-n'),m.getAttribute('data-a'));if(ok&&SG.el)SG.el.style.display='none';};});}
+    box.querySelectorAll('.sr').forEach(function(row){var m=row.querySelector('.mt[data-add]');if(!m)return;row.style.cursor='pointer';row.onclick=async function(ev){if(ev.target.closest('a,.pl'))return;var u=m.getAttribute('data-add');if(!u){toast('No clip for this one. Use the buttons below.','error');return;}sgStop();
+      var ok=await addSong(u,m.getAttribute('data-n'),m.getAttribute('data-a'),+m.getAttribute('data-d')||30);if(ok&&SG.el)SG.el.style.display='none';};});}
   function sgRender(){
     var el=SG.el;if(!el)return;
     el.innerHTML='<div class="sgh"><b>🎵 Find songs</b><button id="sg-x">✕</button></div>'+
