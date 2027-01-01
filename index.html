@@ -1791,24 +1791,46 @@ function kickSocialPoster(){ // ask the server to design + post the card right a
   try{window.sheetInvoke('social-poster',{}).catch(function(){});}catch(e){}
 }
 const YT_BET=/\bbet(s|ting|ika|pawa|way|9ja)?\b|\bodds\b|sportpesa|sportybet|betway|1xbet|22bet|melbet|meridian ?bet|premier ?bet|\bmkeka\b|kubashiri|ubashiri|gambl|casino|kasino|jackpot|parimatch|betika|\bpredictions?\b|\bslots?\b|aviator/i;
-async function makeShortBlob(p){
-  const YT_TRACKS=['building_the_future','habari_ndio_hio','main_street','perfection','rise_of_legends','spark_of_inspiration','true_patriot']; // vertical 1080x1920: blurred picture, the picture, headline, logo + music -> MP4 (like a reel)
+async function makeShortBlob(p){ // vertical 1080x1920 Short: blurred picture, framed picture, TRENDING badge, category, headline, details, logo, "Powered by Denis Jackson" + site music
   const load=u=>new Promise((res,rej)=>{const im=new Image();im.crossOrigin='anonymous';im.onload=()=>res(im);im.onerror=()=>rej(new Error('picture'));im.src=u;});
   let im;try{im=await load(p.photo);}catch(e){try{im=await load(PHOTO_PROXY(p.photo));}catch(e2){throw new Error('The picture could not be loaded.');}}
   const W=1080,H=1920,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
   const cover=(img,dx,dy,dw,dh)=>{const k=Math.max(dw/img.width,dh/img.height),w=img.width*k,h=img.height*k;x.save();x.beginPath();x.rect(dx,dy,dw,dh);x.clip();x.drawImage(img,dx+(dw-w)/2,dy+(dh-h)/2,w,h);x.restore();};
+  const wrapT=(t,font,max,n)=>{x.font=font;const ws=String(t||'').replace(/\s+/g,' ').trim().split(' '),ls=[];let cur='';for(const w of ws){const tt=cur?cur+' '+w:w;if(x.measureText(tt).width>max&&cur){ls.push(cur);cur=w;}else cur=tt;}if(cur)ls.push(cur);if(ls.length>n){ls.length=n;ls[n-1]=ls[n-1].replace(/\s*\S*$/,'')+'…';}return ls;};
+  // background: tiny copy scaled up = cheap blur that works on every phone
   const sm=document.createElement('canvas');sm.width=54;sm.height=96;const sx=sm.getContext('2d');const k0=Math.max(54/im.width,96/im.height);sx.drawImage(im,(54-im.width*k0)/2,(96-im.height*k0)/2,im.width*k0,im.height*k0);
-  x.imageSmoothingEnabled=true;x.drawImage(sm,0,0,W,H);x.fillStyle='rgba(0,0,0,.25)';x.fillRect(0,0,W,H);
-  cover(im,0,380,W,720);
-  x.fillStyle='rgba(0,0,0,.6)';x.fillRect(0,1130,W,640);
-  x.fillStyle='#fff';x.font='bold 62px system-ui,Arial,sans-serif';x.textBaseline='top';x.shadowColor='rgba(0,0,0,.6)';x.shadowBlur=6;
-  const words=String(p.title||'').split(/\s+/),lines=[];let cur='';for(const w of words){const t=cur?cur+' '+w:w;if(x.measureText(t).width>W-120&&cur){lines.push(cur);cur=w;}else cur=t;}if(cur)lines.push(cur);
-  if(lines.length>6){lines.length=6;lines[5]=lines[5].replace(/\s*\S*$/,'')+'…';}
-  lines.forEach((l,i)=>x.fillText(l,60,1180+i*76));
-  x.font='bold 40px system-ui,Arial,sans-serif';x.fillText('buzamedia  ·  Habari za Tanzania',60,1780);x.shadowBlur=0;
-  try{const lg=await load('logo-white.png');x.drawImage(lg,40,60,240,240*lg.height/lg.width);}catch(e){}
-  let h=0;for(const ch of String(p.id))h=(h*31+ch.charCodeAt(0))>>>0;
-  const blob=await window.__vsStill(c,20,'audio/'+YT_TRACKS[h%YT_TRACKS.length]+'.aac');
+  x.imageSmoothingEnabled=true;x.drawImage(sm,0,0,W,H);
+  let g=x.createLinearGradient(0,0,0,420);g.addColorStop(0,'rgba(6,10,20,.65)');g.addColorStop(1,'rgba(6,10,20,0)');x.fillStyle=g;x.fillRect(0,0,W,420);
+  g=x.createLinearGradient(0,960,0,1260);g.addColorStop(0,'rgba(6,10,20,.3)');g.addColorStop(1,'rgba(6,10,20,.94)');x.fillStyle=g;x.fillRect(0,960,W,H-960);
+  x.fillStyle='rgba(8,14,34,.95)';x.fillRect(0,1500,W,420);
+  cover(im,50,250,980,720);
+  x.strokeStyle='#16d8e6';x.lineWidth=6;x.strokeRect(47,247,986,726);
+  const F='system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif';
+  x.textBaseline='top';
+  // TRENDING badge
+  x.fillStyle='#ff3b30';x.fillRect(770,86,262,66);x.fillStyle='#fff';x.font='bold 36px '+F;x.textAlign='center';x.fillText('TRENDING',901,103);x.textAlign='left';
+  // category chip
+  const CATS={General:'HABARI',Politics:'SIASA',Tech:'TEKNOLOJIA',Business:'BIASHARA',Sports:'MICHEZO','World News':'ULIMWENGU',Entertainment:'BURUDANI','Miss Grand':'MISS GRAND'};
+  const cat=CATS[p.category]||String(p.category||'HABARI').toUpperCase();
+  x.font='bold 38px '+F;const cw=x.measureText(cat).width+40;x.fillStyle='#16d8e6';x.fillRect(68,900,cw,60);x.fillStyle='#06222a';x.fillText(cat,88,910);
+  // accent bar + headline + details
+  x.fillStyle='#16d8e6';x.fillRect(60,1040,150,10);
+  x.shadowColor='rgba(0,0,0,.55)';x.shadowBlur=6;x.fillStyle='#fff';
+  const hl=wrapT(p.title,'bold 66px '+F,W-120,4);x.font='bold 66px '+F;hl.forEach((l,i)=>x.fillText(l,60,1085+i*92));x.shadowBlur=0;
+  const subY=1085+hl.length*92+22,sl=wrapT(p.excerpt,'40px '+F,W-120,3);x.fillStyle='#d4d9e3';x.font='40px '+F;sl.forEach((l,i)=>x.fillText(l,60,subY+i*58));
+  // date + read more
+  let ds='';try{const d=new Date(new Date(p.date).getTime()+3*3600e3);const M=['Jan','Feb','Mac','Apr','Mei','Jun','Jul','Ago','Sep','Okt','Nov','Des'];ds=d.getUTCDate()+' '+M[d.getUTCMonth()]+' '+d.getUTCFullYear()+'   •   ';}catch(e){}
+  x.fillStyle='#9aa4b8';x.font='34px '+F;x.fillText(ds+'Soma habari kamili: buzamedia.com',60,1690);
+  // powered by
+  x.fillStyle='#2a3350';x.fillRect(60,1752,960,3);
+  x.fillStyle='#16d8e6';x.font='bold 46px '+F;x.textAlign='center';x.fillText('Powered by Denis Jackson',W/2,1790);x.textAlign='left';
+  x.fillStyle='#ff3b30';x.fillRect(0,1896,W,14);
+  try{const lg=await load('logo-white.png');x.drawImage(lg,40,56,250,250*lg.height/lg.width);}catch(e){}
+  // music: our own site tracks only (never a preview clip of someone else's song); team tracks only for their teams
+  const T=(String(p.title||'')+' '+String(p.excerpt||'')).toLowerCase();let track;
+  if(/simba/.test(T)&&/yanga/.test(T))track='simba_vs_yanga';else if(/simba/.test(T))track='simba_only';else if(/yanga/.test(T))track='yanga_only';
+  else{const pool=p.category==='Sports'?['rise_of_legends','building_the_future','true_patriot']:(p.category==='Entertainment'||p.category==='Miss Grand')?['spark_of_inspiration','perfection']:['habari_ndio_hio','main_street'];let h=0;for(const ch of String(p.id))h=(h*31+ch.charCodeAt(0))>>>0;track=pool[h%pool.length];}
+  const blob=await window.__vsStill(c,22,'audio/'+track+'.aac');
   if(!blob)throw new Error('This phone cannot make video. Use Chrome on Android, or let the daily auto-post do it.');
   return blob;
 }

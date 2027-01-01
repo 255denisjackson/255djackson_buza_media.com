@@ -6,6 +6,7 @@ import { mkdtempSync, readdirSync, readFileSync, writeFileSync, statSync, exists
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
+import zlib from 'node:zlib';
 
 const NEON = (process.env.NEON_API || 'https://br-raspy-field-bgzj5dy6-buzaadmin.compute.c-9.eu-central-1.aws.neon.tech').replace(/\/+$/, '');
 const EMAIL = process.env.BUZA_ADMIN_EMAIL || 'admin@buzamedia.com';
@@ -35,33 +36,96 @@ function wrap(text, width = 22, maxLines = 6) {
   for (const w of words) { if ((cur + ' ' + w).trim().length > width && cur) { lines.push(cur); cur = w; } else cur = (cur + ' ' + w).trim(); }
   if (cur) lines.push(cur);
   if (lines.length > maxLines) { lines.length = maxLines; lines[maxLines - 1] = lines[maxLines - 1].replace(/\s*\S*$/, '') + '…'; }
-  return lines.join('\n');
+  return lines;
 }
 
-function findFont() {
-  for (const f of ['/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf', '/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf']) if (existsSync(f)) return f;
-  try { return execFileSync('fc-match', ['-f', '%{file}', 'sans:bold']).toString(); } catch { return ''; }
+function findFont(bold = true) {
+  const list = bold
+    ? ['/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf', '/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf']
+    : ['/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', '/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf', '/usr/share/fonts/dejavu/DejaVuSans.ttf'];
+  for (const f of list) if (existsSync(f)) return f;
+  try { return execFileSync('fc-match', ['-f', '%{file}', bold ? 'sans:bold' : 'sans']).toString(); } catch { return ''; }
 }
 
-export function makeShort({ imgPath, title, audioPath, out, secs = SECS }) {
-  const dir = mkdtempSync(join(tmpdir(), 'sh-')), tf = join(dir, 't.txt'), font = findFont();
-  writeFileSync(tf, wrap(title));
-  const logo = join(ROOT, 'logo-white.png'), hasLogo = existsSync(logo);
+const CATS = { 1: 'HABARI', 2: 'SIASA', 3: 'TEKNOLOJIA', 4: 'BIASHARA', 5: 'MICHEZO', 6: 'ULIMWENGU', 7: 'BURUDANI', 8: 'MISS GRAND' };
+const MONTHS = ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ago', 'Sep', 'Okt', 'Nov', 'Des'];
+const dateSw = (iso) => { const d = new Date(new Date(iso).getTime() + 3 * 3600e3); return isNaN(d) ? '' : `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
+
+// Music comes only from our own site tracks (audio/ folder). Team tracks only for their own teams; mood by category.
+export function pickTrack(a, tracks) {
+  const has = (n) => tracks.find((t) => t.startsWith(n));
+  const t = `${a.title} ${a.subtitle || ''}`.toLowerCase();
+  if (/simba/.test(t) && /yanga/.test(t) && has('simba_vs_yanga')) return has('simba_vs_yanga');
+  if (/simba/.test(t) && has('simba_only')) return has('simba_only');
+  if (/yanga/.test(t) && has('yanga_only')) return has('yanga_only');
+  const groups = { 5: ['rise_of_legends', 'building_the_future', 'true_patriot'], 7: ['spark_of_inspiration', 'perfection'], 8: ['perfection', 'spark_of_inspiration'] };
+  const pool = (groups[a.category_id] || ['habari_ndio_hio', 'main_street']).map(has).filter(Boolean);
+  const list = pool.length ? pool : tracks;
+  return list[parseInt(createHash('md5').update(String(a.id)).digest('hex').slice(0, 6), 16) % list.length];
+}
+
+// --- tiny PNG writer (no dependencies) for the gradient overlay ---
+const CRC = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = (b) => { let c = 0xffffffff; for (const x of b) c = CRC[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+function pngChunk(type, data) { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(td)); return Buffer.concat([len, td, crc]); }
+function overlayPng(path, W = 1080, H = 1920) {
+  const raw = Buffer.alloc((W * 4 + 1) * H);
+  for (let y = 0; y < H; y++) {
+    let a = 0, r = 6, g = 10, b = 20;
+    if (y < 420) a = 0.62 * (1 - y / 420);                       // dark top so the logo pops
+    if (y > 960) a = Math.max(a, Math.min(0.94, 0.3 + 0.64 * ((y - 960) / 300))); // dark bottom panel
+    if (y > 1500) { r = 8; g = 14; b = 34; }
+    const row = y * (W * 4 + 1); raw[row] = 0;
+    for (let x = 0; x < W; x++) { const o = row + 1 + x * 4; raw[o] = r; raw[o + 1] = g; raw[o + 2] = b; raw[o + 3] = Math.round(a * 255); }
+  }
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(W, 0); ihdr.writeUInt32BE(H, 4); ihdr[8] = 8; ihdr[9] = 6;
+  writeFileSync(path, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), pngChunk('IHDR', ihdr), pngChunk('IDAT', zlib.deflateSync(raw, { level: 6 })), pngChunk('IEND', Buffer.alloc(0))]));
+}
+
+export function makeShort({ imgPath, title, subtitle = '', catName = 'HABARI', dateStr = '', audioPath, out, secs = SECS }) {
+  const dir = mkdtempSync(join(tmpdir(), 'sh-')), bold = findFont(true), reg = findFont(false);
   const esc = (p) => p.replace(/\\/g, '/').replace(/:/g, '\\:');
+  const hl = wrap(title, 23, 4), sl = wrap(subtitle, 38, 3).filter(Boolean);
+  const fHead = join(dir, 'h.txt'), fSub = join(dir, 's.txt'), fCat = join(dir, 'c.txt');
+  const fMeta = join(dir, 'm.txt'); writeFileSync(fMeta, `${dateStr ? dateStr + '   •   ' : ''}Soma habari kamili: buzamedia.com`);
+  writeFileSync(fHead, hl.join('\n')); writeFileSync(fSub, sl.join('\n')); writeFileSync(fCat, ' ' + catName + ' ');
+  const ov = join(dir, 'ov.png'); overlayPng(ov);
+  const logo = join(ROOT, 'logo-white.png'), hasLogo = existsSync(logo);
+  const headY = 1085, subY = headY + hl.length * 92 + 22;
+  const fadeIn = (t0) => `alpha='min(1,max(0,(t-${t0})/0.5))'`;
+  const slide = (y, t0) => `y='${y}+34*(1-min(1,max(0,(t-${t0})/0.5)))'`;
   const fade = `afade=t=in:st=0:d=0.6,afade=t=out:st=${secs - 1.2}:d=1.2`;
-  const fc = [
-    `[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=40:6,eq=brightness=-0.18[bg]`,
-    `[0:v]scale=1080:720:force_original_aspect_ratio=increase,crop=1080:720,zoompan=z='min(1+0.0009*on,1.22)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1080x720:fps=30[fg]`,
-    `[bg][fg]overlay=0:380[a]`,
-    `[a]drawbox=x=0:y=1130:w=1080:h=640:color=black@0.55:t=fill[b]`,
-    `[b]drawtext=fontfile='${esc(font)}':textfile='${esc(tf)}':expansion=none:fontcolor=white:fontsize=62:line_spacing=14:x=60:y=1180:borderw=3:bordercolor=black@0.6[c]`,
-    hasLogo ? `[1:v]scale=240:-2[lg];[c][lg]overlay=40:60[d]` : `[c]null[d]`,
-    `[d]drawtext=fontfile='${esc(font)}':text='buzamedia  ·  Habari za Tanzania':fontcolor=white@0.9:fontsize=40:x=60:y=1780:borderw=2:bordercolor=black@0.6[v]`,
+  const dt = (extra) => `drawtext=expansion=none:${extra}`;
+  const f = [
+    `[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=40:6,eq=brightness=-0.12:saturation=1.25[bg]`,
+    `[bg][1:v]overlay=0:0[b1]`,
+    `[0:v]scale=980:720:force_original_aspect_ratio=increase,crop=980:720,zoompan=z='min(1+0.0009*on,1.22)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=980x720:fps=30[fg]`,
+    `[b1][fg]overlay=50:250[b2]`,
+    `[b2]drawbox=x=44:y=244:w=992:h=732:color=0x16d8e6:t=6[b3]`,
+    // TRENDING badge
+    `[b3]drawbox=x=770:y=86:w=262:h=66:color=0xff3b30:t=fill[b4]`,
+    `[b4]` + dt(`fontfile='${esc(bold)}':text='TRENDING':fontcolor=white:fontsize=36:x=770+(262-text_w)/2:y=86+(66-text_h)/2:${fadeIn(0.2)}`) + `[b5]`,
+    // category chip over the picture
+    `[b5]` + dt(`fontfile='${esc(bold)}':textfile='${esc(fCat)}':fontcolor=0x06222a:fontsize=38:box=1:boxcolor=0x16d8e6:boxborderw=16:x=84:y=900:${fadeIn(0.4)}`) + `[b6]`,
+    // accent bar + headline
+    `[b6]drawbox=x=60:y=1040:w=150:h=10:color=0x16d8e6:t=fill[b7]`,
+    `[b7]` + dt(`fontfile='${esc(bold)}':textfile='${esc(fHead)}':fontcolor=white:fontsize=66:line_spacing=14:x=60:${slide(headY, 0.5)}:borderw=3:bordercolor=black@0.55:${fadeIn(0.5)}`) + `[b8]`,
+    // details
+    sl.length ? `[b8]` + dt(`fontfile='${esc(reg)}':textfile='${esc(fSub)}':fontcolor=0xd4d9e3:fontsize=40:line_spacing=14:x=60:${slide(subY, 1.0)}:${fadeIn(1.0)}`) + `[b9]` : `[b8]null[b9]`,
+    // date + read more
+    `[b9]` + dt(`fontfile='${esc(reg)}':textfile='${esc(fMeta)}':fontcolor=0x9aa4b8:fontsize=34:x=60:y=1690:${fadeIn(1.4)}`) + `[b10]`,
+    // powered by
+    `[b10]drawbox=x=60:y=1752:w=960:h=3:color=0x2a3350:t=fill[b11]`,
+    `[b11]` + dt(`fontfile='${esc(bold)}':text='Powered by Denis Jackson':fontcolor=0x16d8e6:fontsize=46:x=(w-text_w)/2:y=1790:${fadeIn(1.6)}`) + `[b12]`,
+    hasLogo ? `[2:v]scale=250:-2[lg];[b12][lg]overlay=40:56[b13]` : `[b12]null[b13]`,
+    // moving progress bar
+    `[b13][3:v]overlay=x='-1080+1080*t/${secs}':y=1896:shortest=1[v]`,
   ].join(';');
-  const args = ['-y', '-loglevel', 'error', '-loop', '1', '-framerate', '30', '-t', String(secs), '-i', imgPath];
+  const args = ['-y', '-loglevel', 'error', '-loop', '1', '-framerate', '30', '-t', String(secs), '-i', imgPath, '-i', ov];
   if (hasLogo) args.push('-i', logo); else args.push('-f', 'lavfi', '-i', 'color=c=black:s=2x2:d=1');
-  args.push('-stream_loop', '-1', '-i', audioPath, '-filter_complex', fc, '-map', '[v]', '-map', '2:a', '-af', fade, '-t', String(secs),
-    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p', '-r', '30', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', out);
+  args.push('-f', 'lavfi', '-i', `color=c=0xff3b30:s=1080x14:r=30:d=${secs}`);
+  args.push('-stream_loop', '-1', '-i', audioPath, '-filter_complex', f, '-map', '[v]', '-map', '4:a', '-af', fade, '-t', String(secs),
+    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p', '-r', '30', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out);
   execFileSync('ffmpeg', args, { stdio: ['ignore', 'inherit', 'inherit'] });
   return out;
 }
@@ -94,8 +158,11 @@ async function main() {
   log(`posted today: ${todayN}/${DAILY_MAX}`);
   const room = Math.min(PER_RUN, DAILY_MAX - todayN);
   if (room <= 0) { log('Daily limit reached.'); return; }
-  const arts = await api('/read?table=articles&select=id,title,subtitle,image_url,video_url,published_at&eq=status:published&order=published_at.desc&limit=80', { token });
+  const arts = await api('/read?table=articles&select=id,title,subtitle,image_url,video_url,published_at,view_count,category_id&eq=status:published&order=published_at.desc&limit=80', { token });
   const todo = arts.filter((a) => !done.has(a.id) && a.image_url && /^https?:/i.test(a.image_url) && !BET.test(`${a.title} ${a.subtitle || ''}`));
+  // the story getting the most attention goes first: most views among the last 3 days, then the newest
+  const recent = Date.now() - 72 * 3600e3, score = (a) => (+a.view_count || 0) * 1000 + (Date.parse(a.published_at) > recent ? 500 : 0) + (Date.parse(a.published_at) || 0) / 1e11;
+  todo.sort((x, y) => score(y) - score(x));
   log(`stories waiting for YouTube: ${todo.length}`);
   if (!todo.length) return;
   const audioDir = join(ROOT, 'audio'), tracks = readdirSync(audioDir).filter((f) => /\.(aac|mp3|m4a)$/i.test(f)).sort();
@@ -104,8 +171,8 @@ async function main() {
     if (ok >= room) break;
     try {
       const dir = mkdtempSync(join(tmpdir(), 'yt-')), img = await download(a.image_url, join(dir, 'p.jpg'));
-      const audio = join(audioDir, tracks[parseInt(createHash('md5').update(a.id).digest('hex').slice(0, 6), 16) % tracks.length]);
-      const out = makeShort({ imgPath: img, title: a.title, audioPath: audio, out: join(dir, 'short.mp4') });
+      const audio = join(audioDir, pickTrack(a, tracks));
+      const out = makeShort({ imgPath: img, title: a.title, subtitle: a.subtitle || '', catName: CATS[a.category_id] || 'HABARI', dateStr: dateSw(a.published_at), audioPath: audio, out: join(dir, 'short.mp4') });
       log(`made short for: ${a.title}`);
       if (DRY) { log('DRY RUN, not uploading:', out); ok++; continue; }
       const yt = await api('/youtube', { method: 'POST', token, body: { action: 'token' } });
