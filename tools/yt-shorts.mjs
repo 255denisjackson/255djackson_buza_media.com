@@ -1,7 +1,7 @@
 // Posts new Buza Media stories to YouTube as vertical Shorts: story picture + music + headline + logo.
 // Runs on GitHub Actions (see .github/workflows/yt-shorts.yml). No betting stories. Max DAILY_MAX per day.
 // Needs the secret BUZA_ADMIN_PASSWORD (the admin password) and the YouTube channel connected on youtube.html.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync, statSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -96,8 +96,36 @@ function ownSong(audioDir) { // full songs the owner put in audio/songs/ (rights
   let dur = 0; try { dur = parseFloat(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path]).toString()) || 0; } catch {}
   return { path, start: dur > 60 ? Math.floor(Math.random() * Math.max(1, Math.min(dur - 40, dur * 0.5))) : 0, label: f.replace(/\.[^.]+$/, '') };
 }
+// Original, copyright-free music made on the spot (bongo-style beat + bass + plucked melody). YouTube can never mute it.
+export function synthMusic(a, dir, secs) {
+  const SR = 44100, n = Math.floor(SR * (secs + 2)), L = new Float32Array(n);
+  const seed = parseInt(createHash('md5').update(String(a.id || a.title)).digest('hex').slice(0, 6), 16);
+  const rnd = (() => { let x = seed || 7; return () => (x = (x * 1664525 + 1013904223) >>> 0) / 4294967296; })();
+  const bpm = 98 + Math.floor(rnd() * 16), beat = 60 / bpm, root = 45 + Math.floor(rnd() * 5); // A2..C#3
+  const pent = [0, 3, 5, 7, 10, 12, 15, 17], hz = (m) => 440 * 2 ** ((m - 69) / 12);
+  const add = (t, f) => { const i0 = Math.floor(t * SR); for (let i = 0; i < 4 * SR && i0 + i < n; i++) { const v = f(i / SR); if (v === null) break; L[i0 + i] += v; } };
+  let noise = 1; const nz = () => (noise = (noise * 1103515245 + 12345) >>> 0) / 2147483648 - 1;
+  const steps = Math.floor((secs + 2) / (beat / 2));
+  const mel = Array.from({ length: 8 }, () => (rnd() < 0.25 ? -1 : pent[Math.floor(rnd() * pent.length)]));
+  for (let k = 0; k < steps; k++) {
+    const t = k * beat / 2, st = k % 8, bar = Math.floor(k / 8);
+    if (st % 4 === 0 || st === 6) add(t, (x) => (x > 0.35 ? null : Math.sin(2 * Math.PI * (48 + 90 * Math.exp(-x * 30)) * x) * Math.exp(-x * 9) * 0.95)); // kick
+    if (st === 2 || st === 6) add(t, (x) => (x > 0.18 ? null : nz() * Math.exp(-x * 28) * 0.38)); // clap
+    add(t, (x) => (x > 0.06 ? null : nz() * Math.exp(-x * 90) * (st % 2 ? 0.16 : 0.24))); // hat
+    const bn = [0, 0, 5, 7][bar % 4] + (st === 3 || st === 7 ? 12 : 0);
+    if (st % 2 === 0 || st === 5) add(t, (x) => (x > 0.5 ? null : Math.sin(2 * Math.PI * hz(root + bn) * x) * Math.exp(-x * 5) * 0.5)); // bass
+    const m = mel[st]; if (m >= 0 && bar % 2 === 0 || (m >= 0 && st % 2 === 1)) add(t, (x) => (x > 1 ? null : (Math.sin(2 * Math.PI * hz(root + 24 + m) * x) + 0.3 * Math.sin(4 * Math.PI * hz(root + 24 + m) * x)) * Math.exp(-x * 5) * 0.26)); // pluck
+  }
+  let peak = 0; for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(L[i]));
+  const buf = Buffer.alloc(44 + n * 2); buf.write('RIFF', 0); buf.writeUInt32LE(36 + n * 2, 4); buf.write('WAVEfmt ', 8); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22); buf.writeUInt32LE(SR, 24); buf.writeUInt32LE(SR * 2, 28); buf.writeUInt16LE(2, 32); buf.writeUInt16LE(16, 34); buf.write('data', 36); buf.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) buf.writeInt16LE(Math.round(Math.max(-1, Math.min(1, (L[i] / (peak || 1)) * 0.9)) * 32767), 44 + i * 2);
+  const path = join(dir, 'synth.wav'); writeFileSync(path, buf);
+  return { path, start: 0, label: 'Original Buza Media beat (no copyright)' };
+}
 async function chooseMusic(a, audioDir, tracks, dir) {
-  if ((process.env.MUSIC_SOURCE || 'artists') !== 'site') {
+  const src = process.env.MUSIC_SOURCE || 'synth';
+  if (src === 'synth') return synthMusic(a, dir, SECS);
+  if (src !== 'site') {
     const mine = ownSong(audioDir); if (mine) return mine;
     const clip = await artistClip(dir); if (clip) return clip;
     log('artist clips not available, using a site track');
@@ -214,6 +242,12 @@ async function main() {
       const dir = mkdtempSync(join(tmpdir(), 'yt-')), img = await download(a.image_url, join(dir, 'p.jpg'));
       const music = await chooseMusic(a, audioDir, tracks, dir); log('music:', music.label);
       const out = makeShort({ imgPath: img, title: a.title, subtitle: a.subtitle || '', catName: CATS[a.category_id] || 'HABARI', dateStr: dateSw(a.published_at), audioPath: music.path, audioStart: music.start, out: join(dir, 'short.mp4') });
+      { // never upload a silent video
+        const r = spawnSync('ffmpeg', ['-i', out, '-vn', '-af', 'volumedetect', '-f', 'null', '-'], { encoding: 'utf8' });
+        const m = /mean_volume:\s*(-?[\d.]+) dB/.exec(r.stderr || '');
+        log('audio mean volume:', m ? m[1] + ' dB' : 'NO AUDIO STREAM');
+        if (!m || parseFloat(m[1]) < -40) throw new Error('rendered video has no audible sound - not uploading');
+      }
       log(`made short for: ${a.title}`);
       if (DRY) { log('DRY RUN, not uploading:', out); ok++; continue; }
       const yt = await api('/youtube', { method: 'POST', token, body: { action: 'token' } });
