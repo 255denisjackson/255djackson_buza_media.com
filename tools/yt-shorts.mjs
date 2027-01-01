@@ -64,6 +64,47 @@ export function pickTrack(a, tracks) {
   return list[parseInt(createHash('md5').update(String(a.id)).digest('hex').slice(0, 6), 16) % list.length];
 }
 
+// Music = songs by the artists in the site's quick-search list (shuffled). Order: full songs you put in audio/songs/, then
+// the artists' iTunes clips (30 s), then our own site tracks. MUSIC_SOURCE=site forces the site tracks only.
+const ARTISTS = ['Diamond Platnumz', 'Harmonize', 'Zuchu', 'Alikiba', 'Rayvanny', 'Marioo', 'Nandy', 'Mbosso', 'Jux', 'Billnass'];
+const ITUNES = process.env.ITUNES_API || 'https://itunes.apple.com/search';
+const shuffle = (a) => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
+async function artistClip(dir) {
+  for (const artist of shuffle(ARTISTS).slice(0, 5)) {
+    for (const country of ['TZ', '']) {
+      try {
+        const r = await fetch(`${ITUNES}?media=music&entity=song&limit=30&term=${encodeURIComponent(artist)}${country ? '&country=' + country : ''}`, { signal: AbortSignal.timeout(20000) });
+        if (!r.ok) continue;
+        const first = artist.split(' ')[0].toLowerCase();
+        const hits = ((await r.json()).results || []).filter((x) => x.previewUrl && String(x.artistName || '').toLowerCase().includes(first));
+        if (!hits.length) continue;
+        const pick = hits[Math.floor(Math.random() * hits.length)];
+        const a = await fetch(pick.previewUrl, { signal: AbortSignal.timeout(30000) });
+        if (!a.ok) continue;
+        const buf = Buffer.from(await a.arrayBuffer()); if (buf.length < 20000) continue;
+        const path = join(dir, 'clip.m4a'); writeFileSync(path, buf);
+        return { path, start: 0, label: `${pick.trackName} - ${pick.artistName}` };
+      } catch { /* try the next one */ }
+    }
+  }
+  return null;
+}
+function ownSong(audioDir) { // full songs the owner put in audio/songs/ (rights held by the owner): random song, random part
+  const d = join(audioDir, 'songs'); if (!existsSync(d)) return null;
+  const files = readdirSync(d).filter((f) => /\.(mp3|m4a|aac|wav|ogg)$/i.test(f)); if (!files.length) return null;
+  const f = shuffle(files)[0], path = join(d, f);
+  let dur = 0; try { dur = parseFloat(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path]).toString()) || 0; } catch {}
+  return { path, start: dur > 60 ? Math.floor(Math.random() * Math.max(1, Math.min(dur - 40, dur * 0.5))) : 0, label: f.replace(/\.[^.]+$/, '') };
+}
+async function chooseMusic(a, audioDir, tracks, dir) {
+  if ((process.env.MUSIC_SOURCE || 'artists') !== 'site') {
+    const mine = ownSong(audioDir); if (mine) return mine;
+    const clip = await artistClip(dir); if (clip) return clip;
+    log('artist clips not available, using a site track');
+  }
+  const t = pickTrack(a, tracks); return { path: join(audioDir, t), start: 0, label: t.replace(/\.[^.]+$/, '').replace(/_/g, ' ') };
+}
+
 // --- tiny PNG writer (no dependencies) for the gradient overlay ---
 const CRC = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
 const crc32 = (b) => { let c = 0xffffffff; for (const x of b) c = CRC[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
@@ -82,7 +123,7 @@ function overlayPng(path, W = 1080, H = 1920) {
   writeFileSync(path, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), pngChunk('IHDR', ihdr), pngChunk('IDAT', zlib.deflateSync(raw, { level: 6 })), pngChunk('IEND', Buffer.alloc(0))]));
 }
 
-export function makeShort({ imgPath, title, subtitle = '', catName = 'HABARI', dateStr = '', audioPath, out, secs = SECS }) {
+export function makeShort({ imgPath, title, subtitle = '', catName = 'HABARI', dateStr = '', audioPath, audioStart = 0, out, secs = SECS }) {
   const dir = mkdtempSync(join(tmpdir(), 'sh-')), bold = findFont(true), reg = findFont(false);
   const esc = (p) => p.replace(/\\/g, '/').replace(/:/g, '\\:');
   const hl = wrap(title, 23, 4), sl = wrap(subtitle, 38, 3).filter(Boolean);
@@ -94,7 +135,7 @@ export function makeShort({ imgPath, title, subtitle = '', catName = 'HABARI', d
   const headY = 1085, subY = headY + hl.length * 92 + 22;
   const fadeIn = (t0) => `alpha='min(1,max(0,(t-${t0})/0.5))'`;
   const slide = (y, t0) => `y='${y}+34*(1-min(1,max(0,(t-${t0})/0.5)))'`;
-  const fade = `afade=t=in:st=0:d=0.6,afade=t=out:st=${secs - 1.2}:d=1.2`;
+  const fade = `aresample=48000,aformat=channel_layouts=stereo,loudnorm=I=-13:TP=-1.5:LRA=9,aresample=48000,afade=t=in:st=0:d=0.5,afade=t=out:st=${secs - 1.2}:d=1.2`; // loudnorm = loud and clear on a phone
   const dt = (extra) => `drawtext=expansion=none:${extra}`;
   const f = [
     `[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=40:6,eq=brightness=-0.12:saturation=1.25[bg]`,
@@ -119,13 +160,13 @@ export function makeShort({ imgPath, title, subtitle = '', catName = 'HABARI', d
     `[b11]` + dt(`fontfile='${esc(bold)}':text='Powered by Denis Jackson':fontcolor=0x16d8e6:fontsize=46:x=(w-text_w)/2:y=1790:${fadeIn(1.6)}`) + `[b12]`,
     hasLogo ? `[2:v]scale=250:-2[lg];[b12][lg]overlay=40:56[b13]` : `[b12]null[b13]`,
     // moving progress bar
-    `[b13][3:v]overlay=x='-1080+1080*t/${secs}':y=1896:shortest=1[v]`,
+    `[b13][3:v]overlay=x='-1080+1080*t/${secs}':y=1896:shortest=1,setsar=1,format=yuv420p[v]`,
   ].join(';');
   const args = ['-y', '-loglevel', 'error', '-loop', '1', '-framerate', '30', '-t', String(secs), '-i', imgPath, '-i', ov];
   if (hasLogo) args.push('-i', logo); else args.push('-f', 'lavfi', '-i', 'color=c=black:s=2x2:d=1');
   args.push('-f', 'lavfi', '-i', `color=c=0xff3b30:s=1080x14:r=30:d=${secs}`);
-  args.push('-stream_loop', '-1', '-i', audioPath, '-filter_complex', f, '-map', '[v]', '-map', '4:a', '-af', fade, '-t', String(secs),
-    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p', '-r', '30', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out);
+  args.push('-stream_loop', '-1', ...(audioStart ? ['-ss', String(audioStart)] : []), '-i', audioPath, '-filter_complex', f, '-map', '[v]', '-map', '4:a', '-af', fade, '-t', String(secs),
+    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p', '-r', '30', '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-ac', '2', '-aspect', '9:16', '-movflags', '+faststart', out);
   execFileSync('ffmpeg', args, { stdio: ['ignore', 'inherit', 'inherit'] });
   return out;
 }
@@ -171,13 +212,13 @@ async function main() {
     if (ok >= room) break;
     try {
       const dir = mkdtempSync(join(tmpdir(), 'yt-')), img = await download(a.image_url, join(dir, 'p.jpg'));
-      const audio = join(audioDir, pickTrack(a, tracks));
-      const out = makeShort({ imgPath: img, title: a.title, subtitle: a.subtitle || '', catName: CATS[a.category_id] || 'HABARI', dateStr: dateSw(a.published_at), audioPath: audio, out: join(dir, 'short.mp4') });
+      const music = await chooseMusic(a, audioDir, tracks, dir); log('music:', music.label);
+      const out = makeShort({ imgPath: img, title: a.title, subtitle: a.subtitle || '', catName: CATS[a.category_id] || 'HABARI', dateStr: dateSw(a.published_at), audioPath: music.path, audioStart: music.start, out: join(dir, 'short.mp4') });
       log(`made short for: ${a.title}`);
       if (DRY) { log('DRY RUN, not uploading:', out); ok++; continue; }
       const yt = await api('/youtube', { method: 'POST', token, body: { action: 'token' } });
       if (!yt.access_token) throw new Error('YouTube is not connected (open youtube.html and connect).');
-      const desc = `${a.subtitle ? a.subtitle + '\n\n' : ''}Soma habari kamili: ${SITE}?a=${a.id}\n\n#Shorts #Tanzania #BuzaMedia #Habari`;
+      const desc = `#Shorts\n${a.subtitle ? a.subtitle + '\n\n' : ''}Soma habari kamili: ${SITE}?a=${a.id}\n\nMuziki: ${music.label}\nPowered by Denis Jackson\n\n#Shorts #Tanzania #BuzaMedia #Habari`;
       let vid; try { vid = await upload(yt.access_token, out, `${a.title.slice(0, 88)} #Shorts`, desc); } catch (e1) { if (!/fetch failed|ECONN|timeout/i.test(String(e1.message))) throw e1; log('retrying upload…'); vid = await upload(yt.access_token, out, `${a.title.slice(0, 88)} #Shorts`, desc); }
       await api('/write', { method: 'POST', token, body: { table: 'yt_posts', op: 'upsert', values: { article_id: a.id, video_id: vid, title: a.title } } });
       log(`POSTED https://youtube.com/shorts/${vid}`);
