@@ -2528,8 +2528,13 @@ const fmtDay=ms=>new Date(ms).toISOString().slice(0,10).replace(/-/g,'');
 async function spEspnScores(dateKey,league){
   const ck=dateKey+'|'+(league||'');
   if(SP._espnCache&&SP._espnCache.k===ck&&Date.now()-SP._espnCache.t<45000)return SP._espnCache.v;
-  const d=dateKey.replace(/-/g,'');const slugs=league?[league]:Object.keys(SP_ESPN_LG);
-  const parts=await Promise.all(slugs.map(async slug=>{try{const j=await spEspnJSON(SP_ESPN+slug+'/scoreboard?dates='+d);return (j.events||[]).map(ev=>spEspnMap(ev,slug));}catch(e){return[];}}));
+  const d=dateKey.replace(/-/g,''),dPrev=spAddDays(dateKey,-1).replace(/-/g,''),slugs=league?[league]:Object.keys(SP_ESPN_LG);
+  const eatKey=iso=>{const t=Date.parse(iso);return isNaN(t)?null:new Date(t+3*3600e3).toISOString().slice(0,10);};
+  const parts=await Promise.all(slugs.map(async slug=>{
+    const one=async q=>{try{const j=await spEspnJSON(SP_ESPN+slug+'/scoreboard?limit=300&dates='+q);return (j.events||[]).map(ev=>spEspnMap(ev,slug));}catch(e){return null;}};
+    let a=await one(dPrev+'-'+d); if(a===null)a=await one(d)||[]; // range covers the Tanzania day; single day is the fallback
+    const seen={};return a.filter(m=>{if(seen[m.id])return false;seen[m.id]=1;const k=eatKey(m.date);return !k||k===dateKey;});
+  }));
   const res={matches:parts.flat().sort((a,b)=>String(a.date).localeCompare(String(b.date))),updated:new Date().toISOString()};
   SP._espnCache={t:Date.now(),k:ck,v:res};return res;
 }
@@ -2597,13 +2602,13 @@ async function spEspnMatch(m){
   return {home:{name:H.name,color:H.color,logo:H.logo,formation:H.formation,starters:H.starters,subs:H.subs},away:{name:A.name,color:A.color,logo:A.logo,formation:A.formation,starters:A.starters,subs:A.subs},score,stats,venue:(j.gameInfo&&j.gameInfo.venue&&j.gameInfo.venue.fullName)||''};
 }
 async function spFetch(date){
+  let er=null;
+  try{er=await spEspnScores(date);if(er&&er.matches&&er.matches.length)return er;}catch(e){} // direct ESPN: fast and works for any day, past or future
   if(window.BUZA_SHEET_API_URL&&window.BuzaSheets&&BuzaSheets.sportsScores){
-    try{const r=await BuzaSheets.sportsScores(date.replace(/-/g,''));if(r&&r.matches)return r;}catch(e){} // Sheet sports centre (ESPN via Apps Script)
+    try{const r=await BuzaSheets.sportsScores(date.replace(/-/g,''));if(r&&r.matches&&r.matches.length)return r;}catch(e){} // Sheet sports centre (ESPN via Apps Script)
   }
-  try{const er=await spEspnScores(date);if(er&&er.matches&&er.matches.length)return er;}catch(e){} // direct ESPN fallback (works before the Apps Script redeploy)
-  const r=await fetch(`${SP_API}?action=scores&date=${date.replace(/-/g,'')}`);
-  if(!r.ok)throw new Error('http '+r.status);
-  return await r.json();
+  try{const r=await fetch(`${SP_API}?action=scores&date=${date.replace(/-/g,'')}`);if(r.ok){const j=await r.json();if(j&&(j.matches||[]).length)return j;}}catch(e){}
+  return er||{matches:[],updated:new Date().toISOString()};
 }
 async function spInit(){
   document.getElementById('sp-hero').innerHTML='<div class="sp-empty">Loading live scores…</div>';
@@ -2614,6 +2619,7 @@ async function spInit(){
       if((res.matches||[]).length)break;
       if(i<6)day=spAddDays(day,1);
     }
+    if(!(res.matches||[]).length){for(const back of [-1,-2]){const dd=spAddDays(spTodayKey(),back),r2=await spFetch(dd);if((r2.matches||[]).length){res=r2;day=dd;break;}}} // nothing coming up: show the latest results
     if(!(res.matches||[]).length)day=spTodayKey();
   }catch(e){}
   SP.date=day;SP.matches=(res&&res.matches)||[];SP.updated=(res&&res.updated)||null;SP.loaded=true;
