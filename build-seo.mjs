@@ -50,7 +50,7 @@ const articles = rows.map((a) => {
   const original = !a.source_url;
   const desc = cut(plain(a.subtitle) || plain(a.body), 200);
   return {
-    code: a.short_code, title: plain(a.title), desc, image: a.image_url || SITE + 'og-default.png',
+    code: a.short_code, title: plain(a.title), desc, image: a.image_url || SITE + 'og-default.jpg',
     hasImage: !!a.image_url, pub, author: plain(a.author) || NAME, cat: a.categories?.name || 'Habari',
     sourceName: a.source_name || '', sourceUrl: a.source_url || '', original, body: String(a.body || ''),
     indexable: original || INDEX_AGGREGATED,
