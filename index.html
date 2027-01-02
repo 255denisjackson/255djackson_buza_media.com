@@ -1315,7 +1315,26 @@ nav{background:var(--primary);color:#fff;position:-webkit-sticky;position:sticky
 </div>
 <div class="toast" id="toast"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" fetchpriority="high"></script>
+<script>
+/* Supabase is switched off (its projects are stopped). This tiny stand-in keeps the old code paths working without
+   loading anything from the internet: reading, writing, login, likes and views go to Neon (see wrapSb below);
+   uploads and the old Supabase functions answer "not available" instead of crashing the page. */
+(function(){
+  var off=function(){return {message:'Supabase is switched off'};};
+  function client(){
+    return {
+      auth:{getSession:async function(){return {data:{session:null},error:null};},getUser:async function(){return {data:{user:null},error:null};},signOut:async function(){return {error:null};},signInWithPassword:async function(){return {data:null,error:off()};},onAuthStateChange:function(){return {data:{subscription:{unsubscribe:function(){}}}};}},
+      from:function(){var q={select:function(){return q;},eq:function(){return q;},in:function(){return q;},order:function(){return q;},limit:function(){return q;},insert:function(){return q;},update:function(){return q;},upsert:function(){return q;},delete:function(){return q;},maybeSingle:function(){return Promise.resolve({data:null,error:off()});},single:function(){return Promise.resolve({data:null,error:off()});},then:function(r){return Promise.resolve({data:null,error:off()}).then(r);}};return q;},
+      rpc:async function(){return {data:null,error:off()};},
+      storage:{from:function(){return {upload:async function(){return {data:null,error:off()};},uploadToSignedUrl:async function(){return {data:null,error:off()};},getPublicUrl:function(){return {data:{publicUrl:''}};}};}},
+      functions:{invoke:async function(){return {data:null,error:off()};}},
+      channel:function(){var c={on:function(){return c;},subscribe:function(){return c;}};return c;},
+      removeChannel:function(){}
+    };
+  }
+  window.supabase={createClient:client};
+})();
+</script>
 <script src="sheets-config.js"></script>
 <script src="sheets-api.js"></script>
 <script>
