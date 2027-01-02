@@ -1,0 +1,28 @@
+# TEMPORARY probe workflow (removed before merging): checks ESPN league slugs,
+# then commits the small summary to espn-probe.txt.
+name: ESPN probe (temporary)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["arena/5e5cf398-255djackson-buza-media-com"]
+    paths-ignore: ["espn-probe.txt"]
+
+permissions:
+  contents: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Probe ESPN
+        run: node tools/espn-probe.mjs
+      - name: Save the summary
+        run: |
+          git config user.name "buza-media-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add espn-probe.txt
+          git commit -q -m "ESPN probe results (temporary)"
+          git push
