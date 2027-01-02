@@ -184,13 +184,20 @@ function rand(){var a=new Uint8Array(12);crypto.getRandomValues(a);return Array.
 
 /* ---------- sign-in ---------- */
 $('b-login').onclick=async function(){
-  note('login-msg','');
+  var btn=$('b-login');note('login-msg','');btn.disabled=true;var old=btn.textContent;btn.textContent='Signing in…';
   try{
-    var r=await fetch(NEON+'/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:$('em').value.trim(),password:$('pw').value})});
-    var j=await r.json();if(!r.ok||!j.token)throw new Error(j.error||'Invalid email or password.');
+    var body=JSON.stringify({email:$('em').value.trim(),password:$('pw').value}),r=null,j=null,last=null;
+    for(var i=0;i<4;i++){ // the server may be waking up: try again a few times before giving up
+      try{r=await fetch(NEON+'/login',{method:'POST',headers:{'Content-Type':'application/json'},body:body});j=await r.json().catch(function(){return {};});last=null;break;}
+      catch(e){last=e;btn.textContent='Waking up the server… ('+(i+1)+'/4)';await new Promise(function(x){setTimeout(x,1500*(i+1));});}
+    }
+    if(last)throw new Error('Could not reach the server. Check your internet and press Sign in again.');
+    if(!r.ok||!j.token)throw new Error(j.error||'Invalid email or password.');
     localStorage.setItem(TOK,JSON.stringify({token:j.token,exp:j.exp,user:j.user}));refresh(tok());
   }catch(e){note('login-msg',e.message,'bad');}
+  btn.disabled=false;btn.textContent=old;
 };
+['em','pw'].forEach(function(id){var el=$(id);if(el)el.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();$('b-login').click();}});});
 $('b-logout').onclick=function(){localStorage.removeItem(TOK);refresh(null);};
 var chain=Promise.resolve();
 function refresh(session){chain=chain.then(function(){return doRefresh(session);}).catch(function(){});return chain;}

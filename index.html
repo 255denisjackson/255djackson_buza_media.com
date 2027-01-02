@@ -1593,8 +1593,7 @@ function dbUse(name){
    GitHub files below cannot be read) through a small read-only function. Admin login, uploads and posting still use Supabase (the `sb` client).
    Add ?neon=0 to the address to go back to Supabase for reading.                                           */
 const NEON_API='https://br-raspy-field-bgzj5dy6-buzaadmin.compute.c-9.eu-central-1.aws.neon.tech';
-let NEON_ON=true;
-try{const q=new URLSearchParams(window.location.search).get('neon');if(q==='0'){localStorage.setItem('buza_neon','0');}else if(q==='1'){localStorage.removeItem('buza_neon');}if(localStorage.getItem('buza_neon')==='0')NEON_ON=false;}catch(e){}
+let NEON_ON=true; // Neon is the one database: it can no longer be switched off
 const NEON_TOK='buza_neon_tok';
 function neonToken(){try{const t=JSON.parse(localStorage.getItem(NEON_TOK)||'null');return t&&t.exp>Date.now()/1000?t:null;}catch(e){return null;}}
 function neonQuery(table){
@@ -1758,7 +1757,8 @@ document.addEventListener('error',function(e){
 },true);
 function isOurStorage(u){u=String(u||'');return Object.values(DB_PROFILES).some(p=>u.startsWith(p.url));}
 let dbFailedOver=false;
-async function dbFailover(){ // active database could not serve the articles: try the other one once
+async function dbFailover(){ // Supabase is not used any more: never switch to it
+  return false;
   if(dbFailedOver)return false;dbFailedOver=true;
   const next=dbOther(dbActive);
   try{
@@ -2029,7 +2029,7 @@ function refreshOpenPanels(){
   if(!document.getElementById('panel-trending').classList.contains('hidden'))renderTrending();
   if(!document.getElementById('panel-insights').classList.contains('hidden'))renderInsights();
 }
-async function loadPosts(manual){
+async function loadPosts(manual,tries){tries=tries||0;
   let fullDone=false;
   try{
     if(!posts.length&&!isLoggedIn&&!window.__quickFirstPaint){ // first visit: show the newest stories as soon as they arrive, while the full list keeps loading
@@ -2058,6 +2058,7 @@ async function loadPosts(manual){
         if(!r.error&&r.data&&r.data.length){dbFailedOver=true;try{sessionStorage.setItem('buza_db_auto',other);}catch(e){}dbUse(other);await loadCategories();data=r.data;updateDbBox();}
       }catch(e){}
     }
+    if(!(data&&data.length)&&posts.length&&!manual&&!isLoggedIn)return false; // an empty answer must never wipe the screen
     posts=(data||[]).map(mapArticle);
     if(GH_ON&&!isLoggedIn){applyCounts();refreshCounts();}
     checkForNewPostsAndNotify();
@@ -2071,8 +2072,11 @@ async function loadPosts(manual){
       if(posts.length&&!manual)return false; // a background refresh failed: keep the stories already on screen
       GH_ON=false;console.warn('Buza Media: GitHub files could not be read, using the database.');return loadPosts(manual);
     }
-    if(NEON_ON&&!isLoggedIn){NEON_ON=false;console.warn('Buza Media: Neon read failed, using Supabase.');return loadPosts(manual);}
-    if(await dbFailover()){showToast('Switched to the '+DB_PROFILES[dbActive].label+' database.','success');updateDbBox();return loadPosts(manual);}
+    if(posts.length&&!manual)return false; // background refresh failed: keep the stories on screen, try again next time
+    if(tries<3){await new Promise(r=>setTimeout(r,(tries+1)*1500));return loadPosts(manual,tries+1);} // Neon may be waking up: try again a moment later
+    if(!isLoggedIn&&!posts.length){ // Neon still unreachable: show the saved copy of the stories so the site is never empty
+      try{const g=await ghArticles().limit(500);if(g&&g.data&&g.data.length){posts=g.data.map(mapArticle);renderPublic(false);console.warn('Buza Media: showing the saved copy while the database wakes up.');setTimeout(()=>loadPosts(false),15000);return true;}}catch(e){}
+    }
     if(manual)showToast('Could not load articles: '+(err.message||err),'error');
     return false;
   }
