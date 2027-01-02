@@ -1,0 +1,11 @@
+categories: http=200 ok=true n=8 
+settings eq: http=200 ok=true n=1 
+articles limit5: http=200 ok=true n=5 dropped=[]
+first row keys: id,short_code,title,subtitle,body,author,tags,status,is_breaking,is_featured,orientation,language,title_en,subtitle_en,image_url,image_width,image_height,video_url,view_count,like_count,published_at,created_at,source_name,source_url,category_id
+first row: code=18cf9cb5 status=published category_id=1 title=Iran Yatangaza Kuuawa Kwa Saeed Jalili na Familia Yake Katik
+with categories(name) join: http=200 ok=true err=
+order published_at.desc.nullslast: http=200 ok=true n=3 err=
+articles limit500: http=200 ok=true n=154 statuses=published err=
+eq short_code: http=200 ok=true n=1 err=
+select body_en eq id: http=200 ok=true n=1 hasBodyEn=true len=undefined err=
+eq status:published: http=200 ok=true n=3 err=
