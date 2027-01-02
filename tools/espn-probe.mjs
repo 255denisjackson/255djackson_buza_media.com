@@ -22,16 +22,21 @@ async function getJson(url) {
 
 const slugs = ['tan.1', 'sco.1', 'esp.2', 'eng.3', 'eng.4', 'eng.2', 'cyp.1', 'ita.1', 'eng.1', 'uefa.champions'];
 for (const slug of slugs) {
-  const { status, j } = await getJson(`${BASE}${slug}/scoreboard?limit=300&dates=${from}-${to}`);
+  const { status, j } = await getJson(`${BASE}${slug}/scoreboard?dates=${to}`);
   const lg = (j && j.leagues && j.leagues[0]) || {};
   try{log(`${slug}: http=${status} leagueName=${lg.name || ''} leagueSlug=${lg.slug || ''} events=${j && j.events ? j.events.length : 'n/a'} err=${j && j.message ? String(j.message).slice(0, 120) : ''}`);}catch(e){log(slug+' logerr '+e.message);}
+}
+
+for (const [label,qs] of [['range+limit',`scoreboard?limit=300&dates=${from}-${to}`],['range-nolimit',`scoreboard?dates=${from}-${to}`],['single+limit',`scoreboard?limit=300&dates=${to}`],['single-nolimit',`scoreboard?dates=${to}`]]) {
+  const { status, j } = await getJson(`${BASE}eng.1/${qs}`);
+  log(`eng.1 params ${label}: http=${status} events=${j && j.events ? j.events.length : 'n/a'}`);
 }
 
 // Broadcast / TV info: look at eng.1 + Champions League events over the last 10 days.
 function hunt(obj, path, depth, hits) {
   if (!obj || typeof obj !== 'object' || depth > 5) return;
   for (const [k, v] of Object.entries(obj)) {
-    if (/broad|tv|network|channel/i.test(k)) hits.push(path + '.' + k + ' = ' + JSON.stringify(v).slice(0, 300));
+    if (/broad|tv|network|channel/i.test(k)) hits.push(path + '.' + k + ' = ' + String(JSON.stringify(v) || v).slice(0, 300));
     else if (v && typeof v === 'object') hunt(v, path + '.' + k, depth + 1, hits);
   }
 }
@@ -39,7 +44,7 @@ for (const slug of ['eng.1', 'uefa.champions', 'esp.1']) {
   let shown = 0;
   for (let back = 0; back < 10 && shown < 2; back++) {
     const d = ymd(new Date(today - back * 864e5));
-    const { j } = await getJson(`${BASE}${slug}/scoreboard?limit=300&dates=${d}`);
+    const { j } = await getJson(`${BASE}${slug}/scoreboard?dates=${d}`);
     for (const ev of (j && j.events) || []) {
       const hits = [];
       hunt(ev.competitions && ev.competitions[0], 'comp', 0, hits);
