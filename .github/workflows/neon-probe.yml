@@ -1,0 +1,25 @@
+# TEMPORARY probe workflow (removed before merging): checks what the Neon read
+# function accepts, then commits the small summary to neon-probe.txt.
+name: Neon probe (temporary)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Probe Neon
+        run: node tools/neon-probe.mjs
+      - name: Save the summary
+        run: |
+          git config user.name "buza-media-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add neon-probe.txt
+          git commit -q -m "Neon probe results (temporary)"
+          git push
