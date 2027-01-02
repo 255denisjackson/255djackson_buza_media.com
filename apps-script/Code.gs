@@ -613,10 +613,12 @@ function bzLiveScores_() { return bzSportsScores_({}); } // legacy alias (was Th
    (live-scores/live-stats/live-match/live-highlights) which no longer exist.
    These actions return exactly the shapes the sports UI expects.            */
 var BZ_SPORTS_LEAGUES_ = {
-  'eng.1': 'Premier League', 'esp.1': 'LaLiga', 'ger.1': 'Bundesliga', 'fra.1': 'Ligue 1',
+  'eng.1': 'Premier League', 'esp.1': 'LaLiga', 'ger.1': 'Bundesliga', 'fra.1': 'Ligue 1', 'ita.1': 'Serie A',
   'uefa.champions': 'Champions League', 'uefa.europa': 'Europa League',
   'caf.champions': 'CAF CL', 'caf.confed': 'CAF Confed',
   'eng.league_cup': 'Carabao Cup', 'eng.fa': 'FA Cup',
+  'eng.2': 'Championship', 'eng.3': 'League One', 'eng.4': 'League Two',
+  'sco.1': 'Scottish Premiership', 'esp.2': 'LaLiga 2', 'cyp.1': 'Cyprus League',
   'uefa.nations': 'Nations League', 'caf.nations_qual': 'AFCON Qualifiers', 'fifa.friendly': 'Friendlies'
 };
 function bzSpCacheGet_(k) { try { return CacheService.getScriptCache().get(k); } catch (e) { return null; } }
@@ -918,6 +920,7 @@ function bzSportsStreams_(p) {
     return { streams: bzReadTable_('match_streams').rows.map(function (r) { return { match_id: String(r.match_id || ''), url: String(r.url || ''), note: String(r.note || '') }; }) };
   } catch (e) { return { streams: [] }; }
 }
+// Empty url = the match is listed on Buza (shown by the site's Listed filter) with no stream link.
 function bzSportsStreamSet_(p) {
   var mid = String((p && p.match_id) || '');
   if (!mid) return { error: 'match_id required' };

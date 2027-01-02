@@ -494,6 +494,7 @@ nav{background:var(--primary);color:#fff;position:-webkit-sticky;position:sticky
 .sp-chips::-webkit-scrollbar{display:none}
 .sp-chip{flex:0 0 auto;border:0;background:transparent;color:#aebbe0;font-size:.76rem;font-weight:600;padding:7px 14px;border-radius:999px;cursor:pointer;white-space:nowrap}
 .sp-chip.on{background:linear-gradient(180deg,#4a93ff,#2468e8);color:#fff;box-shadow:0 4px 14px rgba(47,123,255,.45)}
+.sp-listed-badge{display:inline-flex;align-items:center;gap:4px;background:rgba(34,197,94,.18);border:1px solid rgba(34,197,94,.45);color:#7ee2a8;font-size:.68rem;font-weight:800;border-radius:999px;padding:2px 8px}
 .sp-ico{width:38px;height:38px;border-radius:50%;border:1px solid rgba(90,140,255,.3);background:rgba(20,40,90,.55);color:#cfe0ff;display:grid;place-items:center;cursor:pointer;font-size:18px}
 .sp-ico.spin i{animation:spSpin .8s linear infinite}
 @keyframes spSpin{to{transform:rotate(360deg)}}
@@ -701,7 +702,7 @@ nav{background:var(--primary);color:#fff;position:-webkit-sticky;position:sticky
         <div class="sp-card" id="sp-live"></div>
       </div>
     </div>
-    <div class="sp-foot" id="sp-foot">Buza Media Sports · Live scores refresh automatically</div>
+    <div class="sp-foot" id="sp-foot">Buza Media Sports · Live scores refresh automatically · Kick-off times in EAT · A stream shows only where Buza Media has a licensed link</div>
   </div>
 </div>
 
@@ -2569,9 +2570,9 @@ function applyTopStoryGradient(imgUrl){
 }
 /* ===== Buza Media Sports (live scores) ===== */
 const SP_API='https://liingyivheqmuosuxwvd.supabase.co/functions/v1/live-scores';
-const SP_LEAGUES=[['all','All'],['eng.1','Premier League'],['esp.1','LaLiga'],['ger.1','Bundesliga'],['fra.1','Ligue 1'],['uefa.champions','Champions League'],['uefa.europa','Europa League'],['caf.champions','CAF CL'],['caf.confed','CAF Confed'],['eng.league_cup','Carabao Cup'],['eng.fa','FA Cup'],['uefa.nations','Nations League'],['caf.nations_qual','AFCON Qualifiers'],['fifa.friendly','Friendlies']];
+const SP_LEAGUES=[['all','All'],['eng.1','Premier League'],['esp.1','LaLiga'],['ger.1','Bundesliga'],['fra.1','Ligue 1'],['ita.1','Serie A'],['uefa.champions','Champions League'],['uefa.europa','Europa League'],['caf.champions','CAF CL'],['caf.confed','CAF Confed'],['eng.league_cup','Carabao Cup'],['eng.fa','FA Cup'],['eng.2','Championship'],['eng.3','League One'],['eng.4','League Two'],['sco.1','Scottish Premiership'],['esp.2','LaLiga 2'],['cyp.1','Cyprus League'],['uefa.nations','Nations League'],['caf.nations_qual','AFCON Qualifiers'],['fifa.friendly','Friendlies']];
 const SP_NOTABLE=['fifa.friendly'];
-const SP={date:null,matches:[],league:'all',tLeague:'eng.1',heroId:null,stand:{},showAll:false,poll:null,tick:null,open:false,loaded:false,updated:null};
+const SP={date:null,matches:[],league:'all',tLeague:'eng.1',heroId:null,stand:{},showAll:false,poll:null,tick:null,open:false,loaded:false,updated:null,listedOnly:false};
 function spEsc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function spTodayKey(){return new Date(Date.now()+3*3600e3).toISOString().slice(0,10);}
 function spAddDays(key,n){const [y,m,d]=key.split('-').map(Number);return new Date(Date.UTC(y,m-1,d+n)).toISOString().slice(0,10);}
@@ -2579,7 +2580,13 @@ function spTime(iso){try{return new Date(iso).toLocaleTimeString('en-GB',{hour:'
 function spDateLong(iso){try{return new Date(iso).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',timeZone:'Africa/Dar_es_Salaam'});}catch(e){return '';}}
 function spCrest(t,cls){const l=t&&t.logo;return l?`<img src="${spEsc(l)}" alt="${spEsc(t.name)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML='<span class=&quot;${cls}&quot;>${spEsc((t.abbr||t.name||'?').slice(0,3))}</span>'">`:`<span class="${cls}">${spEsc((t&&(t.abbr||t.name)||'?').slice(0,3))}</span>`;}
 function spOrder(a,b){const r=m=>m.state==='in'?0:m.state==='pre'?1:2;return r(a)-r(b)||new Date(a.date)-new Date(b.date);}
-function spVisible(){return SP.matches.filter(m=>SP.league==='all'||m.league===SP.league).sort(spOrder);}
+/* A match is "listed on Buza" when the admin has picked it (a match_streams row exists for it,
+   with or without a stream link). "Listed on Buza only" then shows just those matches, not every match. */
+function spIsListed(m){return !!(m&&SP.streams&&SP.streams[m.id]);}
+function spVisible(){return SP.matches.filter(m=>(SP.league==='all'||m.league===SP.league)&&(!SP.listedOnly||spIsListed(m))).sort(spOrder);}
+function spListedToday(){return SP.matches.filter(m=>spIsListed(m)).length;}
+function spToggleListedOnly(){SP.listedOnly=!SP.listedOnly;try{localStorage.setItem('buza_sp_listed',SP.listedOnly?'1':'0');}catch(e){}spRenderChips();spRenderAll();}
+try{SP.listedOnly=localStorage.getItem('buza_sp_listed')==='1';}catch(e){}
 function spPick(){const v=spVisible();if(!v.length)return null;return v.find(m=>m.id===SP.heroId)||v[0];}
 
 function openSports(btn){
@@ -2604,7 +2611,7 @@ function hideSports(){try{spStopPlayer(true);}catch(e){}
 }
 /* ---- Direct-ESPN fallback: sports works even before the Apps Script redeploy ---- */
 const SP_ESPN='https://site.api.espn.com/apis/site/v2/sports/soccer/';
-const SP_ESPN_LG={'eng.1':'Premier League','esp.1':'LaLiga','ger.1':'Bundesliga','fra.1':'Ligue 1','uefa.champions':'Champions League','uefa.europa':'Europa League','caf.champions':'CAF CL','caf.confed':'CAF Confed','eng.league_cup':'Carabao Cup','eng.fa':'FA Cup','uefa.nations':'Nations League','caf.nations_qual':'AFCON Qualifiers','fifa.friendly':'Friendlies'};
+const SP_ESPN_LG={'eng.1':'Premier League','esp.1':'LaLiga','ger.1':'Bundesliga','fra.1':'Ligue 1','ita.1':'Serie A','uefa.champions':'Champions League','uefa.europa':'Europa League','caf.champions':'CAF CL','caf.confed':'CAF Confed','eng.league_cup':'Carabao Cup','eng.fa':'FA Cup','eng.2':'Championship','eng.3':'League One','eng.4':'League Two','sco.1':'Scottish Premiership','esp.2':'LaLiga 2','cyp.1':'Cyprus League','uefa.nations':'Nations League','caf.nations_qual':'AFCON Qualifiers','fifa.friendly':'Friendlies'};
 function spEspnMap(ev,slug){
   const comp=(ev.competitions||[])[0]||{};
   const home=(comp.competitors||[]).find(c=>c.homeAway==='home')||(comp.competitors||[])[0]||{};
@@ -2753,7 +2760,7 @@ function spPatch(){
     if(m.id===SP.heroId){const hg=document.getElementById('sp-hg');if(hg){const gh=spGoalsHtml(m);if(hg.innerHTML!==gh)hg.innerHTML=gh;}spSet(document.getElementById('sp-hs'),sc[0]);spSet(document.getElementById('sp-as'),sc[1]);spSet(document.getElementById('sp-hmin'),m.detail||m.clock);}
   });
   const f=document.getElementById('sp-foot');
-  if(f&&SP.updated){try{f.textContent='Buza Media Sports · Updated '+new Date(SP.updated).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:'Africa/Dar_es_Salaam'})+' EAT';}catch(e){}}
+  if(f&&SP.updated){try{f.textContent='Buza Media Sports · Updated '+new Date(SP.updated).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:'Africa/Dar_es_Salaam'})+' EAT · Streams only where Buza Media has a licensed link';}catch(e){}}
 }
 function spRoll(el){if(!el)return;el.classList.remove('sp-roll');void el.offsetWidth;el.classList.add('sp-roll');setTimeout(()=>el.classList.remove('sp-roll'),1400);}
 function spBump(m,o){
@@ -2819,7 +2826,7 @@ function spRenderStatsBody(el,head){
 function spSetTableLeague(l){SP.tLeague=l;SP.showAll=false;spLoadTable();spSave();}
 
 function spRenderChips(){
-  document.getElementById('sp-chips').innerHTML=SP_LEAGUES.map(([k,n])=>`<button class="sp-chip${SP.league===k?' on':''}" onclick="spSetLeague('${k}')">${spEsc(n)}</button>`).join('')+(spIsAdmin()?'<button class="sp-chip sp-chip-dl" onclick="spDownloadDay(this)"><i class="ti ti-download" aria-hidden="true"></i> <span>Download day picture</span></button>':'');
+  document.getElementById('sp-chips').innerHTML=SP_LEAGUES.map(([k,n])=>`<button class="sp-chip${SP.league===k?' on':''}" onclick="spSetLeague('${k}')">${spEsc(n)}</button>`).join('')+'<button class="sp-chip'+(SP.listedOnly?' on':'')+'" onclick="spToggleListedOnly()"><i class="ti ti-pin" aria-hidden="true"></i> <span>Listed on Buza only'+(SP.listedOnly?' ('+spListedToday()+')':'')+'</span></button>'+(spIsAdmin()?'<button class="sp-chip sp-chip-dl" onclick="spDownloadDay(this)"><i class="ti ti-download" aria-hidden="true"></i> <span>Download day picture</span></button>':'');
 }
 function spDays(){
   const t=spTodayKey(),out=[];
@@ -2854,7 +2861,7 @@ function spRenderHero(){
   const el=document.getElementById('sp-hero');
   const days=spDays().map(d=>`<button class="sp-day${d.k===SP.date?' on':''}" onclick="spPickDay('${d.k}')"><b>${d.w}</b>${d.d}</button>`).join('');
   const m=spPick();
-  if(!m){el.innerHTML=`<div class="sp-hero-top"><div class="sp-days">${days}</div></div><div class="sp-empty">No matches on this day${SP.league!=='all'?' in this league':''}. Pick another day above.</div>`;return;}
+  if(!m){el.innerHTML=`<div class="sp-hero-top"><div class="sp-days">${days}</div></div><div class="sp-empty">${SP.listedOnly?'No matches are listed on Buza for this day yet. Turn off Listed on Buza only (league chips above) to see all matches.':'No matches on this day'+(SP.league!=='all'?' in this league':'')+'. Pick another day above.'}</div>`;return;}
   const live=m.state==='in',pre=m.state==='pre';
   const pill=live?'<span class="sp-pill-live">LIVE</span>':spLate(m)?'<span class="sp-pill-live">STARTED</span>':pre?'<span class="sp-pill">UPCOMING</span>':'<span class="sp-pill ft">FULL TIME</span>';
   const sc=(m.home.score==null?0:m.home.score)+' – '+(m.away.score==null?0:m.away.score);
@@ -2871,13 +2878,13 @@ function spRenderHero(){
 function spRenderLive(){
   const el=document.getElementById('sp-live'),v=spVisible(),anyLive=v.some(m=>m.state==='in');
   const title=anyLive?'Live Matches':'Matches';
-  if(!v.length){el.innerHTML=`<div class="sp-h"><span><i class="ti ti-broadcast" aria-hidden="true"></i>${title}</span></div><div class="sp-empty">No matches to show.</div>`;return;}
+  if(!v.length){el.innerHTML=`<div class="sp-h"><span><i class="ti ti-broadcast" aria-hidden="true"></i>${title}</span></div><div class="sp-empty">${SP.listedOnly?'No matches are listed on Buza for this day yet. Turn off Listed on Buza only to see all matches.':'No matches to show.'}</div>`;return;}
   el.innerHTML=`<div class="sp-h"><span><i class="ti ti-broadcast" aria-hidden="true"></i>${title}</span><span class="sp-hr">${spIsAdmin()?'<button class="sp-act sp-dlt" onclick="spDownloadDay(this)"><i class="ti ti-download" aria-hidden="true"></i> <span>Download all matches</span></button><button class="sp-act sp-dlt" id="sp-live-btn" onclick="spLiveToggle(this)"><i class="ti ti-broadcast" aria-hidden="true"></i> <span>Live goal posts: '+(spLiveOn()?'ON':'OFF')+'</span></button><button class="sp-act sp-dlt" onclick="spScheduleLeagues(this)"><i class="ti ti-calendar-time" aria-hidden="true"></i> <span>Schedule today\'s leagues</span></button>':''}<span class="sp-pill">${v.length}</span></span></div><div class="sp-list">`+v.map(m=>{
     const live=m.state==='in',pre=m.state==='pre',pct=Math.min(100,Math.round(spMinutes(m)/90*100));
     const tag=live?'<span class="sp-pill-live">LIVE</span>':spLate(m)?'<span class="sp-pill-live">STARTED</span>':pre?`<span class="sp-pill">${spTime(m.date)}</span>`:'<span class="sp-pill ft">FT</span>';
     const sc=pre?'vs':`<b data-s="h">${m.home.score==null?0:m.home.score}</b> - <b data-s="a">${m.away.score==null?0:m.away.score}</b>`;
     return `<div class="sp-m${m.id===SP.heroId?' sel':''}${SP.openIds.has(m.id)?' open':''}" id="spm-${spEsc(m.id)}" onclick="spSetHero('${spEsc(m.id)}')">
-      <div class="sp-m-top">${tag}<span class="lgn">${spEsc(m.leagueName)}</span></div>
+      <div class="sp-m-top">${tag}<span class="lgn">${spEsc(m.leagueName)}</span>${spIsListed(m)?'<span class="sp-listed-badge"><i class="ti ti-pin" aria-hidden="true"></i> Buza listed</span>':''}</div>
       <div class="sp-m-mid"><div class="t">${spCrest(m.home,'sp-fs')}${spEsc(m.home.name)}</div><div class="sp-m-sc">${sc}</div><div class="t">${spCrest(m.away,'sp-fs')}${spEsc(m.away.name)}</div></div>
       ${live?`<div class="sp-bar"><i style="width:${pct}%"></i></div><div class="sp-barlbl">${spEsc(m.detail||m.clock)}</div>`:''}
       <div class="sp-goals" data-g="${spEsc(m.id)}">${spGoalsHtml(m)}</div>
@@ -2956,7 +2963,7 @@ function spRenderAll(){
   spRenderHero();spRenderLive();
   if(SP_CUPS.includes(SP.tLeague)){if(SP.cup[SP.tLeague])spRenderCup();}else if(SP.stand[SP.tLeague])spRenderTable(SP.stand[SP.tLeague]);
   const f=document.getElementById('sp-foot');
-  if(f&&SP.updated){try{f.textContent='Buza Media Sports · Updated '+new Date(SP.updated).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:'Africa/Dar_es_Salaam'})+' EAT';}catch(e){}}
+  if(f&&SP.updated){try{f.textContent='Buza Media Sports · Updated '+new Date(SP.updated).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:'Africa/Dar_es_Salaam'})+' EAT · Streams only where Buza Media has a licensed link';}catch(e){}}
 }
 
 /* ---- download / post the result banner ---- */
@@ -3216,8 +3223,10 @@ async function spMatchView(ev,id,kind,btn){
       spBusy(dl,false);};
   }catch(e){box.innerHTML='<div class="sp-empty">'+spEsc(e.message||'Could not load')+'</div>';}
 }
-/* ---- live streaming inside the site (only licensed links the admin saves; only for the leagues below) ---- */
-const SP_STREAM_LG=['uefa.champions','caf.champions','caf.confed','esp.1'];
+/* ---- live streaming inside the site: only licensed links the admin saves (an official YouTube
+   stream, or a feed Buza Media has the rights to). A match_streams row with no link simply means
+   the match is listed on Buza. ---- */
+const SP_STREAM_LG=SP_LEAGUES.filter(x=>x[0]!=='all').map(x=>x[0]);
 SP.streams=SP.streams||{};
 async function spLoadStreams(){
   try{let rows=null;
@@ -3275,7 +3284,7 @@ function spStreamForm(ev,id,btn){
   const old=acts.querySelector('.sp-sform');if(old){old.remove();return;}
   const cur=(SP.streams[id]||{}).url||'';
   const f=document.createElement('div');f.className='sp-sform';
-  f.innerHTML=`<input type="text" inputmode="url" placeholder="Paste licensed stream link (YouTube, .m3u8 or embed code)" value="${spEsc(cur)}" aria-label="Stream link"><button class="sp-act sp-act-p" type="button"><span>Save</span></button>${cur?'<button class="sp-act" type="button"><span>Remove</span></button>':''}`;
+  f.innerHTML=`<input type="text" inputmode="url" placeholder="Paste licensed stream link (official YouTube, your own .m3u8 or embed code)" value="${spEsc(cur)}" aria-label="Stream link"><button class="sp-act sp-act-p" type="button"><span>Save</span></button>${cur?'<button class="sp-act" type="button"><span>Remove</span></button>':''}`;
   f.onclick=e=>e.stopPropagation();
   const [save,del]=f.querySelectorAll('button');
   save.onclick=async()=>{
@@ -3290,6 +3299,26 @@ function spStreamForm(ev,id,btn){
   };
   if(del)del.onclick=async()=>{let error=null;if(window.BUZA_SHEET_API_URL&&window.BuzaSheets&&BuzaSheets.sportsStreamSet){try{const rr=await BuzaSheets.sportsStreamSet(id,'','',true);if(rr&&rr.error)error={message:rr.error};}catch(e){error={message:String(e&&e.message||e)};}}else{const q=await sb.from('match_streams').delete().eq('match_id',id);error=q.error;}if(error){if(typeof showToast==='function')showToast('Could not remove: '+error.message,'error');return;}delete SP.streams[id];if(typeof showToast==='function')showToast('Stream link removed.','success');spRenderAll();};
   acts.appendChild(f);f.querySelector('input').focus();
+}
+/* ---- admin picks which matches are listed on Buza (storage: a match_streams row, link optional) ---- */
+async function spAdminListMatch(ev,id,btn){
+  if(ev)ev.stopPropagation();
+  if(!spIsAdmin()){showToast('Log in as admin first.','error');return;}
+  const m=spFindMatch(id);if(!m)return;
+  const listed=spIsListed(m),hadStream=!!(SP.streams[id]&&SP.streams[id].url);
+  if(listed&&hadStream&&!confirm('Remove this match from the Buza list? Its stream link will also be removed.'))return;
+  if(btn){btn.disabled=true;}
+  let error=null;
+  try{
+    if(window.BUZA_SHEET_API_URL&&window.BuzaSheets&&BuzaSheets.sportsStreamSet){
+      const rr=await BuzaSheets.sportsStreamSet(id,m.league,'',listed);if(rr&&rr.error)error={message:rr.error};
+    }else if(listed){const q=await sb.from('match_streams').delete().eq('match_id',id);error=q.error;}
+    else{const q=await sb.from('match_streams').upsert({match_id:id,league:m.league,url:'',updated_at:new Date().toISOString()});error=q.error;}
+  }catch(e){error={message:String(e&&e.message||e)};}
+  if(error){showToast('Could not save: '+error.message,'error');if(btn)btn.disabled=false;return;}
+  if(listed){delete SP.streams[id];showToast('Removed from the Buza list.','success');}
+  else{SP.streams[id]={match_id:id,url:'',note:'listed'};showToast('Listed on Buza. Visitors can find it with the Listed on Buza only chip.','success');}
+  spRenderChips();spRenderAll();
 }
 /* ---- official highlights (league YouTube channels) for finished matches ---- */
 const SP_HL_LG=['eng.1','esp.1','uefa.champions','uefa.europa','caf.champions','caf.confed','ger.1'];
@@ -3309,8 +3338,8 @@ async function spLoadHighlights(){
 }
 function spActs(m){
   const id=spEsc(m.id);
-  const hasH=SP.hl[m.id]&&SP.hl[m.id].v,eligible=SP_STREAM_LG.includes(m.league),hasS=eligible&&SP.streams[m.id]&&spStreamKind(SP.streams[m.id].url);
-  return `<div class="sp-acts">${hasH?`<button class="sp-act sp-act-p" onclick="spWatch(event,'${id}',true)"><i class="ti ti-player-play" aria-hidden="true"></i> <span>Watch Highlights</span></button>`:''}${hasS?`<button class="sp-act sp-watch" onclick="spWatch(event,'${id}')"><i class="ti ti-player-play-filled" aria-hidden="true"></i> <span>Watch Live</span></button>`:''}${eligible&&spIsAdmin()?`<button class="sp-act" onclick="spStreamForm(event,'${id}',this)"><i class="ti ti-link" aria-hidden="true"></i> <span>${hasS?'Edit stream link':'Add stream link'}</span></button>`:''}<button class="sp-act" onclick="spMatchView(event,'${id}','lineup',this)"><i class="ti ti-layout-board" aria-hidden="true"></i> <span>Lineups</span></button><button class="sp-act" onclick="spMatchView(event,'${id}','stats',this)"><i class="ti ti-chart-bar" aria-hidden="true"></i> <span>Statistics</span></button><button class="sp-act" onclick="spDownload(event,'${id}',this)"><i class="ti ti-download" aria-hidden="true"></i> <span>Download banner</span></button>${spIsAdmin()?`<button class="sp-act sp-act-p" onclick="spPost(event,'${id}',this)"><i class="ti ti-send" aria-hidden="true"></i> <span>Share to social media</span></button><button class="sp-act" onclick="spUseInBanner(event,'${id}',this)"><i class="ti ti-photo-edit" aria-hidden="true"></i> <span>Use in Buza Media banner</span></button>`:''}</div>`;
+  const hasH=SP.hl[m.id]&&SP.hl[m.id].v,eligible=SP_STREAM_LG.includes(m.league),hasS=eligible&&SP.streams[m.id]&&spStreamKind(SP.streams[m.id].url),listed=spIsListed(m);
+  return `<div class="sp-acts">${hasH?`<button class="sp-act sp-act-p" onclick="spWatch(event,'${id}',true)"><i class="ti ti-player-play" aria-hidden="true"></i> <span>Watch Highlights</span></button>`:''}${hasS?`<button class="sp-act sp-watch" onclick="spWatch(event,'${id}')"><i class="ti ti-player-play-filled" aria-hidden="true"></i> <span>Watch Live</span></button>`:''}${eligible&&spIsAdmin()?`<button class="sp-act" onclick="spStreamForm(event,'${id}',this)"><i class="ti ti-link" aria-hidden="true"></i> <span>${hasS?'Edit stream link':'Add stream link'}</span></button>`:''}${spIsAdmin()?`<button class="sp-act${listed?' sp-act-p':''}" onclick="spAdminListMatch(event,'${id}',this)"><i class="ti ti-pin" aria-hidden="true"></i> <span>${listed?'Listed on Buza ✓':'List on Buza'}</span></button>`:''}<button class="sp-act" onclick="spMatchView(event,'${id}','lineup',this)"><i class="ti ti-layout-board" aria-hidden="true"></i> <span>Lineups</span></button><button class="sp-act" onclick="spMatchView(event,'${id}','stats',this)"><i class="ti ti-chart-bar" aria-hidden="true"></i> <span>Statistics</span></button><button class="sp-act" onclick="spDownload(event,'${id}',this)"><i class="ti ti-download" aria-hidden="true"></i> <span>Download banner</span></button>${spIsAdmin()?`<button class="sp-act sp-act-p" onclick="spPost(event,'${id}',this)"><i class="ti ti-send" aria-hidden="true"></i> <span>Share to social media</span></button><button class="sp-act" onclick="spUseInBanner(event,'${id}',this)"><i class="ti ti-photo-edit" aria-hidden="true"></i> <span>Use in Buza Media banner</span></button>`:''}</div>`;
 }
 const SP_IMG={};
 async function spLoadImg(url){
