@@ -92,7 +92,9 @@
     <div id="connected" class="hide">
       <div class="acct"><img id="av" alt="TikTok profile picture"><div><b id="nick"></b><br><span class="pill ok">Connected</span></div></div>
       <div class="hint" id="perm-line" style="margin:.4rem 0"></div>
-      <button class="sec" id="b-disc">Disconnect TikTok</button> <button class="sec" id="b-recon">Reconnect</button>
+      <div id="acc-pick" class="hide" style="margin:.5rem 0"><div class="hint" id="acc-count"></div><select id="acc-sel"></select></div>
+      <button class="sec" id="b-disc">Disconnect this account</button> <button class="sec" id="b-recon">Add another account</button>
+      <p class="hint" style="margin:.5rem 0 0">To add a different TikTok account, first log out of TikTok in this browser (or use a private tab), then press Connect and log in with the other account. Add the second account under Target users in the TikTok sandbox too.</p>
       <span class="hint">Disconnecting revokes and deletes the stored TikTok tokens.</span>
     </div>
     <div id="keys" class="hide" style="margin-top:1rem;padding-top:1rem;border-top:1px solid var(--line,#ddd)">
@@ -164,7 +166,7 @@
 var NEON='https://br-raspy-field-bgzj5dy6-buzaadmin.compute.c-9.eu-central-1.aws.neon.tech',TOK='buza_neon_tok';
 function tok(){try{var t=JSON.parse(localStorage.getItem(TOK)||'null');if(t&&t.token&&t.exp*1000>Date.now())return t;}catch(e){}return null;}
 var $=function(i){return document.getElementById(i);};
-var granted=[],MAX=50*1024*1024, creatorInfo=null, pickedFile=null, videoSec=0, busy=false;
+var accts=[],cur='',granted=[],MAX=50*1024*1024, creatorInfo=null, pickedFile=null, videoSec=0, busy=false;
 var LABEL={PUBLIC_TO_EVERYONE:'Everyone',MUTUAL_FOLLOW_FRIENDS:'Friends',FOLLOWER_OF_CREATOR:'Followers',SELF_ONLY:'Only me'};
 var STATUS={PROCESSING_UPLOAD:'TikTok is receiving the video…',PROCESSING_DOWNLOAD:'TikTok is processing the video…',SEND_TO_USER_INBOX:'The video was sent to the creator’s TikTok inbox.',PUBLISH_COMPLETE:'Posted. The video is now on TikTok.'};
 
@@ -172,7 +174,7 @@ function show(id,on){$(id).classList.toggle('hide',!on);}
 function note(id,text,kind){$(id).innerHTML=text?'<div class="msg '+(kind||'warn')+'"></div>':'';if(text)$(id).firstChild.textContent=text;}
 async function api(action,extra){
   var t=tok();if(!t)throw new Error('Please sign in again.');
-  var r=await fetch(NEON+'/tiktok',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+t.token},body:JSON.stringify(Object.assign({action:action},extra||{}))});
+  var r=await fetch(NEON+'/tiktok',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+t.token},body:JSON.stringify(Object.assign({action:action,account:cur||undefined},extra||{}))});
   var j=await r.json().catch(function(){return {};});
   if(r.status===401){localStorage.removeItem(TOK);refresh(null);throw new Error('Please sign in again.');}
   if(!r.ok||j.error)throw new Error(j.error||'Request failed ('+r.status+')');
@@ -219,13 +221,19 @@ async function loadStatus(){
     show('not-connected',!s.connected);show('connected',s.connected);
     $('cfg-hint').textContent=s.configured?'':'Save the TikTok Client Key and Secret below first.';
     $('b-connect').disabled=!s.configured;$('redir').textContent=s.redirect_uri||'';show('keys',!s.configured||!s.connected);
-    granted=s.granted||[];
+    accts=s.accounts||[];
+    if(!accts.some(function(x){return x.open_id===cur;}))cur=accts[0]?accts[0].open_id:'';
+    var ca=accts.filter(function(x){return x.open_id===cur;})[0]||accts[0]||{};
+    granted=ca.granted||[];
+    var sel=$('acc-sel');sel.innerHTML='';
+    accts.forEach(function(x){var o=document.createElement('option');o.value=x.open_id;o.textContent=x.display_name||'TikTok account';if(x.open_id===cur)o.selected=true;sel.appendChild(o);});
+    $('acc-count').textContent=accts.length>1?accts.length+' accounts connected. Choose the account to post with:':'';
+    show('acc-pick',accts.length>1);
     if(s.connected){
-      var exp=s.token_expires_at?new Date(s.token_expires_at):null;
-      $('perm-line').textContent='Permissions: '+granted.filter(function(g){return g!=='user.info.basic';}).join(', ')+(exp?' · access renews automatically (current token valid until '+exp.toLocaleString()+')':'');
+      $('perm-line').textContent='Permissions: '+granted.filter(function(g){return g!=='user.info.basic';}).join(', ')+' · access renews automatically';
       buildModes();
-      $('nick').textContent=s.account.display_name||'TikTok account';
-      if(s.account.avatar_url)$('av').src=s.account.avatar_url;
+      $('nick').textContent=ca.display_name||'TikTok account';
+      if(ca.avatar_url)$('av').src=ca.avatar_url;
       await loadCreator();loadHist();
     }else show('c-post',false);
   }catch(e){note('connect-msg',e.message,'bad');}
@@ -238,8 +246,9 @@ function connect(){
 $('b-connect').onclick=connect;
 $('b-keys').onclick=async function(){try{await api('save_client',{client_key:$('ck').value,client_secret:$('cs').value});$('cs').value='';note('keys-msg','Saved.','ok');await loadStatus();}catch(e){note('keys-msg',e.message,'bad');}};
 $('b-recon').onclick=function(){show('not-connected',true);show('connected',false);};
+$('acc-sel').onchange=function(){cur=this.value;show('c-post',false);loadStatus();};
 $('b-disc').onclick=async function(){
-  if(!confirm('Disconnect the TikTok account and delete the stored tokens?'))return;
+  if(!confirm('Disconnect this TikTok account and delete its stored tokens?'))return;
   try{await api('disconnect');note('connect-msg','Disconnected. The stored TikTok tokens were deleted.','ok');await loadStatus();}
   catch(e){note('connect-msg',e.message,'bad');}
 };
