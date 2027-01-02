@@ -18,7 +18,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
       - name: Probe ESPN
-        run: node tools/espn-probe.mjs
+        run: |
+          set +e
+          { echo "node: $(node -v 2>&1)"; ls tools/espn-probe.mjs; } > espn-probe.txt 2>&1
+          node tools/espn-probe.mjs >> espn-probe.txt 2>&1
+          echo "script-exit=$?" >> espn-probe.txt
+          cat espn-probe.txt
       - name: Save the summary
         run: |
           git config user.name "buza-media-bot"
