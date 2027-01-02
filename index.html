@@ -1242,11 +1242,12 @@ nav{background:var(--primary);color:#fff;position:-webkit-sticky;position:sticky
           <div class="admin-section-title"><i class="ti ti-database" aria-hidden="true"></i> Database</div>
           <div class="admin-section-sub" id="db-box-status"></div>
           <div class="actions-bar" style="flex-wrap:wrap;gap:.5rem">
-            <button class="btn btn-secondary" onclick="dbSetManual('primary')">Use Primary (original)</button>
-            <button class="btn btn-secondary" onclick="dbSetManual('backup')">Use Backup (new)</button>
+            <button class="btn btn-secondary" data-db-btn="neon" onclick="dbSetManual('neon')"><i class="ti ti-bolt" aria-hidden="true"></i> Use Neon</button>
+            <button class="btn btn-secondary" data-db-btn="primary" onclick="dbSetManual('primary')">Use Supabase Primary (original)</button>
+            <button class="btn btn-secondary" data-db-btn="backup" onclick="dbSetManual('backup')">Use Supabase Backup (new)</button>
             <button class="btn btn-secondary" onclick="dbSetManual('default')">Back to site default</button>
           </div>
-          <div class="admin-section-sub" style="margin-top:.6rem">This only changes this browser. To move every visitor, change <code>DB_DEFAULT</code> near the top of the site code to <code>'backup'</code> (or <code>'primary'</code>). New posts go to whichever database is active, so keep one active for a while before switching back.</div>
+          <div class="admin-section-sub" style="margin-top:.6rem">Articles load from <strong>Neon</strong> — that is the site default, and <strong>Use Neon</strong> also turns the GitHub story files off in this browser. The Supabase buttons choose the project used for file uploads and the social posting tools. These buttons only change this browser.</div>
         </div>
       </div>
 
@@ -1420,7 +1421,7 @@ async function ensureBodyEn(p){
   if(!p||p.bodyEn!==undefined||!p.titleEn)return;
   try{
     let {data}=await pub().from('articles').select('body_en').eq('id',p.id).maybeSingle();
-    if(!data&&isLoggedIn&&GH_ON)({data}=await ghArticles().select('body_en').eq('id',p.id).maybeSingle());
+    if(!data)({data}=await ghArticles().select('body_en').eq('id',p.id).maybeSingle());
     p.bodyEn=(data&&data.body_en)||'';
   }catch(e){p.bodyEn='';}
 }
@@ -1665,7 +1666,7 @@ sb=wrapSb(sb);
    database. If the files cannot be read, the databases above take over. Add ?gh=0 to the address to skip GitHub.
    A signed-in admin sees the database rows (drafts too) together with the stories that only GitHub has. */
 let GH_ON=false; // the public site and admin read one place only (Neon): the GitHub story files hold other ids, so stories showed twice and their likes/views were lost. Add ?gh=1 to the address to read them again.
-try{if(new URLSearchParams(window.location.search).get('gh')==='1')GH_ON=true;}catch(e){}
+try{const gp=new URLSearchParams(window.location.search).get('gh');if(gp==='1'){GH_ON=true;localStorage.setItem('buza_gh','1');}else if(gp==='0'){GH_ON=false;localStorage.setItem('buza_gh','0');}else if(localStorage.getItem('buza_gh')==='1')GH_ON=true;}catch(e){}
 // The files come with the site itself. A copy hosted elsewhere (Netlify, for example) has none, so it reads them from GitHub Pages.
 const GH_HOME='https://255denisjackson.github.io/255djackson_buza_media.com/data/site/';
 let ghBases=[new URL('data/site/',document.baseURI).href,GH_HOME]; // fixed now: opening a story changes the page address
@@ -1709,7 +1710,60 @@ function ghArticles(){ // understands the few article questions the public site 
 }
 const liveDb=()=>NEON_ON?neonDb:sb;
 const ghDb={from:t=>t==='articles'?ghArticles():liveDb().from(t),rpc:(n,a)=>liveDb().rpc(n,a)};
-const pub=()=>isLoggedIn?sb:GH_ON?ghDb:liveDb();
+/* Articles from Neon for visitors. The Neon read function takes plain column names only (no Supabase-style
+   categories(name) join), so ask for category_id and turn it back into the category name here, drop any
+   column Neon refuses ("bad column …") and retry, and sort newest first on this device. */
+let neonCatNames=null;
+async function neonCategoryNames(){
+  if(neonCatNames)return neonCatNames;
+  const {data}=await neonDb.from('categories').select('id,name');
+  neonCatNames=new Map((data||[]).map(c=>[String(c.id),c.name]));
+  return neonCatNames;
+}
+function neonArticles(){
+  const st={select:'*',eqs:[],limit:0,one:false};
+  const run=async()=>{
+    try{
+      let cols=(st.select==='*'?ARTICLE_SELECT:st.select).split(',').map(c=>c.trim()).filter(Boolean);
+      const joined=cols.includes('categories(name)');
+      cols=cols.filter(c=>c!=='categories(name)');
+      if(joined&&!cols.includes('category_id'))cols.push('category_id');
+      if(!cols.includes('status'))cols.push('status'); // so clients can keep only published rows
+      let rows=null,error=null;
+      for(let attempt=0;attempt<16;attempt++){
+        const u=new URL(NEON_API+'/read');
+        u.searchParams.set('table','articles');u.searchParams.set('select',cols.join(','));
+        st.eqs.forEach(e=>u.searchParams.append('eq',e[0]+':'+e[1]));
+        u.searchParams.set('order','published_at.desc');
+        if(st.limit)u.searchParams.set('limit',st.limit);
+        const r=await fetch(u.toString());
+        const j=await r.json().catch(()=>null);
+        if(r.ok&&Array.isArray(j)){rows=j;error=null;break;}
+        const msg=(j&&j.error)||('HTTP '+r.status);
+        const bad=(String(msg).match(/bad column ([\w()]+)/)||[])[1];
+        if(bad&&cols.includes(bad)&&cols.length>1){cols=cols.filter(c=>c!==bad);continue;}
+        error={message:String(msg)};break;
+      }
+      if(!rows)return {data:null,error:error||{message:'Neon articles failed'}};
+      rows=rows.filter(r=>!r.status||r.status==='published');
+      const names=await neonCategoryNames().catch(()=>new Map());
+      rows.forEach(r=>{r.categories={name:names.get(String(r.category_id))||r.category||'General'};});
+      rows.sort((a,b)=>(Date.parse(b.published_at||b.created_at)||0)-(Date.parse(a.published_at||a.created_at)||0));
+      return {data:st.one?(rows[0]||null):rows,error:null};
+    }catch(e){return {data:null,error:{message:String(e.message||e)}};}
+  };
+  const b={
+    select(c){st.select=c;return b;},
+    eq(c,v){st.eqs.push([c,String(v)]);return b;},
+    in(c,a){st.eqs.push([c,a.join('|')]);return b;},
+    order(){return b;},limit(n){st.limit=n;return b;},
+    maybeSingle(){st.one=true;return run();},single(){st.one=true;return run();},
+    then(res,rej){return run().then(res,rej);}
+  };
+  return b;
+}
+const neonPubDb={from:t=>t==='articles'?neonArticles():neonDb.from(t),rpc:(n,a)=>neonDb.rpc(n,a)};
+const pub=()=>isLoggedIn?sb:GH_ON?ghDb:neonPubDb;
 async function withGitHubStories(rows){ // admin view: the database rows (drafts too) plus the stories that only GitHub still has
   const {data,error}=await ghArticles().limit(500);
   if(error)return rows;
@@ -1771,8 +1825,12 @@ async function dbFailover(){ // Supabase is not used any more: never switch to i
   console.warn('Buza Media: switched to the '+DB_PROFILES[next].label+' database.');
   return true;
 }
-function dbSetManual(name){ // used by the admin "Database" box
-  try{if(name==='default'){localStorage.removeItem('buza_db');sessionStorage.removeItem('buza_db_auto');}else{localStorage.setItem('buza_db',name);}}catch(e){}
+function dbSetManual(name){ // used by the admin "Database" box: 'neon', a Supabase profile name, or 'default'
+  try{
+    if(name==='default'){localStorage.removeItem('buza_source');localStorage.removeItem('buza_gh');localStorage.removeItem('buza_db');sessionStorage.removeItem('buza_db_auto');}
+    else if(name==='neon'){localStorage.setItem('buza_source','neon');localStorage.setItem('buza_gh','0');}
+    else{localStorage.setItem('buza_source','supabase');localStorage.setItem('buza_db',name);}
+  }catch(e){}
   window.location.reload();
 }
 let categoryIdByName={};
@@ -2081,7 +2139,15 @@ async function loadPosts(manual,tries){tries=tries||0;
     return false;
   }
 }
-function updateDbBox(){const e=document.getElementById('db-box-status');if(e)e.textContent='Active now: '+DB_PROFILES[dbActive].label+(dbActive!==DB_DEFAULT?'  (site default is '+DB_PROFILES[DB_DEFAULT].label+')':'');}
+function updateDbBox(){
+  const e=document.getElementById('db-box-status');
+  if(e)e.textContent='Articles load from: '+(GH_ON?'GitHub files (?gh=1)':'Neon')+'  ·  Uploads and social tools: '+DB_PROFILES[dbActive].label+' (Supabase)';
+  let srcSup=false;try{srcSup=localStorage.getItem('buza_source')==='supabase';}catch(err){}
+  document.querySelectorAll('[data-db-btn]').forEach(b=>{
+    const active=b.dataset.dbBtn==='neon'?!srcSup:(srcSup&&b.dataset.dbBtn===dbActive);
+    b.classList.toggle('btn-primary',active);b.classList.toggle('btn-secondary',!active);b.setAttribute('aria-pressed',active?'true':'false');
+  });
+}
 async function loadSocial(){
   updateDbBox();
   const {data,error}=await pub().from('site_settings').select('value').eq('key','social_links').maybeSingle();
@@ -4958,7 +5024,7 @@ async function openDeepLinkedArticle(){
     try{
       const col=key.length===36?'id':'short_code';
       let {data}=await pub().from('articles').select(ARTICLE_SELECT).eq(col,key).maybeSingle();
-      if(!data&&isLoggedIn&&GH_ON)({data}=await ghArticles().eq(col,key).maybeSingle());
+      if(!data)({data}=await ghArticles().eq(col,key).maybeSingle());
       if(data){p=mapArticle(data);posts.push(p);}
     }catch(e){console.error('Buza Media: deep link lookup failed.',e);}
   }
