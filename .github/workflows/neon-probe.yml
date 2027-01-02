@@ -4,6 +4,9 @@ name: Neon probe (temporary)
 
 on:
   workflow_dispatch:
+  push:
+    branches: ["arena/c4fbb95e-255djackson-buza-media-com"]
+    paths-ignore: ["neon-probe.txt"]
 
 permissions:
   contents: write
