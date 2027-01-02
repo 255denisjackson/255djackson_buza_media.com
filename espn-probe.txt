@@ -1,0 +1,23 @@
+node: v24.24.0
+tools/espn-probe.mjs
+tan.1: http=400 leagueName= leagueSlug= events=n/a err=Failed to get events endpoint.
+sco.1: http=400 leagueName= leagueSlug= events=n/a err=Failed to get events endpoint.
+esp.2: http=400 leagueName= leagueSlug= events=n/a err=Failed to get events endpoint.
+eng.3: http=400 leagueName= leagueSlug= events=n/a err=Failed to get events endpoint.
+eng.4: http=400 leagueName= leagueSlug= events=n/a err=Failed to get events endpoint.
+eng.2: http=400 leagueName= leagueSlug= events=n/a err=Failed to get events endpoint.
+cyp.1: http=400 leagueName= leagueSlug= events=n/a err=Failed to get events endpoint.
+ita.1: http=400 leagueName= leagueSlug= events=n/a err=Failed to get events endpoint.
+eng.1: http=400 leagueName= leagueSlug= events=n/a err=Failed to get events endpoint.
+uefa.champions: http=400 leagueName= leagueSlug= events=n/a err=Failed to get events endpoint.
+file:///home/runner/work/255djackson_buza_media.com/255djackson_buza_media.com/tools/espn-probe.mjs:34
+    if (/broad|tv|network|channel/i.test(k)) hits.push(path + '.' + k + ' = ' + JSON.stringify(v).slice(0, 300));
+                                                                                                 ^
+
+TypeError: Cannot read properties of undefined (reading 'slice')
+    at hunt (file:///home/runner/work/255djackson_buza_media.com/255djackson_buza_media.com/tools/espn-probe.mjs:34:98)
+    at file:///home/runner/work/255djackson_buza_media.com/255djackson_buza_media.com/tools/espn-probe.mjs:46:7
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+
+Node.js v24.24.0
+script-exit=1
