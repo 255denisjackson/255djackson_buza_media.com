@@ -1,23 +1,24 @@
-node: v24.24.0
-tools/espn-probe.mjs
 tan.1: http=400 leagueName= leagueSlug= events=n/a err=Failed to get events endpoint.
-sco.1: http=400 leagueName= leagueSlug= events=n/a err=Failed to get events endpoint.
-esp.2: http=400 leagueName= leagueSlug= events=n/a err=Failed to get events endpoint.
-eng.3: http=400 leagueName= leagueSlug= events=n/a err=Failed to get events endpoint.
-eng.4: http=400 leagueName= leagueSlug= events=n/a err=Failed to get events endpoint.
-eng.2: http=400 leagueName= leagueSlug= events=n/a err=Failed to get events endpoint.
-cyp.1: http=400 leagueName= leagueSlug= events=n/a err=Failed to get events endpoint.
-ita.1: http=400 leagueName= leagueSlug= events=n/a err=Failed to get events endpoint.
-eng.1: http=400 leagueName= leagueSlug= events=n/a err=Failed to get events endpoint.
-uefa.champions: http=400 leagueName= leagueSlug= events=n/a err=Failed to get events endpoint.
-file:///home/runner/work/255djackson_buza_media.com/255djackson_buza_media.com/tools/espn-probe.mjs:34
-    if (/broad|tv|network|channel/i.test(k)) hits.push(path + '.' + k + ' = ' + JSON.stringify(v).slice(0, 300));
-                                                                                                 ^
-
-TypeError: Cannot read properties of undefined (reading 'slice')
-    at hunt (file:///home/runner/work/255djackson_buza_media.com/255djackson_buza_media.com/tools/espn-probe.mjs:34:98)
-    at file:///home/runner/work/255djackson_buza_media.com/255djackson_buza_media.com/tools/espn-probe.mjs:46:7
-    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
-
-Node.js v24.24.0
-script-exit=1
+sco.1: http=200 leagueName=Scottish Premiership leagueSlug=sco.1 events=4 err=
+esp.2: http=200 leagueName=Spanish LALIGA 2 leagueSlug=esp.2 events=4 err=
+eng.3: http=200 leagueName=English League One leagueSlug=eng.3 events=3 err=
+eng.4: http=200 leagueName=English League Two leagueSlug=eng.4 events=2 err=
+eng.2: http=200 leagueName=English League Championship leagueSlug=eng.2 events=0 err=
+cyp.1: http=200 leagueName=Cypriot First Division leagueSlug=cyp.1 events=0 err=
+ita.1: http=200 leagueName=Italian Serie A leagueSlug=ita.1 events=5 err=
+eng.1: http=200 leagueName=English Premier League leagueSlug=eng.1 events=7 err=
+uefa.champions: http=200 leagueName=UEFA Champions League leagueSlug=uefa.champions events=0 err=
+eng.1 params range+limit: http=400 events=n/a
+eng.1 params range-nolimit: http=400 events=n/a
+eng.1 params single+limit: http=200 events=7
+eng.1 params single-nolimit: http=200 events=7
+eng.1 20270102 event 401878728: compKeys=id,uid,date,startDate,attendance,timeValid,recent,status,venue,format,altGameNote,notes,geoBroadcasts,broadcasts,broadcast,competitors,details,headlines,odds,wasSuspended,playByPlayAvailable,playByPlayAthletes
+  broadcastHits=comp.geoBroadcasts = [{"type":{"id":"1","shortName":"TV"},"market":{"id":"1","type":"National"},"media":{"shortName":"USA Net"},"lang":"en","region":"us"},{"type":{"id":"1","shortName":"TV"},"market":{"id":"1","type":"National"},"media":{"shortName":"Tele"},"lang":"en","region":"us"}] ; comp.broadcasts = [{"market":"national","names":["USA Net","Tele"]}] ; comp.broadcast = "" ; ev.broadcasts = undefined
+eng.1 20270102 event 401879185: compKeys=id,uid,date,startDate,attendance,timeValid,recent,status,venue,tickets,format,altGameNote,notes,geoBroadcasts,broadcasts,broadcast,competitors,details,odds,wasSuspended,playByPlayAvailable,playByPlayAthletes
+  broadcastHits=comp.geoBroadcasts = [{"type":{"id":"4","shortName":"STREAMING"},"market":{"id":"1","type":"National"},"media":{"shortName":"Peacock"},"lang":"en","region":"us"}] ; comp.broadcasts = [{"market":"national","names":["Peacock"]}] ; comp.broadcast = "" ; ev.broadcasts = undefined
+uefa.champions: no events in last 10 days
+esp.1 20270102 event 401882750: compKeys=id,uid,date,startDate,attendance,timeValid,recent,status,venue,format,altGameNote,notes,geoBroadcasts,broadcasts,broadcast,competitors,details,odds,wasSuspended,playByPlayAvailable,playByPlayAthletes
+  broadcastHits=comp.geoBroadcasts = [{"type":{"id":"1","shortName":"TV"},"market":{"id":"1","type":"National"},"media":{"shortName":"ESPN Deportes","logo":"https://a.espncdn.com/guid/58f5b8d0-704b-35dc-b6a6-b32e0e123050/logos/default.png","darkLogo":"https://a.espncdn.com/guid/58f5b8d0-704b-35dc-b6a6-b32e0e123050/logos/default-dark.pn ; comp.broadcasts = [{"market":"national","names":["ESPN Deportes","ESPN+"]}] ; comp.broadcast = "" ; ev.broadcasts = undefined
+esp.1 20270102 event 401882753: compKeys=id,uid,date,startDate,attendance,timeValid,recent,status,venue,format,altGameNote,notes,geoBroadcasts,broadcasts,broadcast,competitors,details,odds,wasSuspended,playByPlayAvailable,playByPlayAthletes
+  broadcastHits=comp.geoBroadcasts = [{"type":{"id":"1","shortName":"TV"},"market":{"id":"1","type":"National"},"media":{"shortName":"ESPN Deportes","logo":"https://a.espncdn.com/guid/58f5b8d0-704b-35dc-b6a6-b32e0e123050/logos/default.png","darkLogo":"https://a.espncdn.com/guid/58f5b8d0-704b-35dc-b6a6-b32e0e123050/logos/default-dark.pn ; comp.broadcasts = [{"market":"national","names":["ESPN Deportes","ESPN+"]}] ; comp.broadcast = "" ; ev.broadcasts = undefined
+script-exit=0
