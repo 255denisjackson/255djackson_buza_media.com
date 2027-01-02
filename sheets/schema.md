@@ -23,7 +23,7 @@ GitHub sync: [`../tools/sync-from-sheet.mjs`](../tools/sync-from-sheet.mjs) Shee
 | `social_posts`, `tiktok_posts`, `video_queue` | same names | Queues drive auto-posting. `video_queue` gains `drive_url` (Drive file id/link replaces the Supabase `social-videos` bucket path). |
 | `push_subscriptions`, `article_likes`, `daily_reports`, `ai_generations` | same names | `article_likes` backs the `toggle_like` RPC. |
 | `yt_queue` (frontend-only table) | `yt_queue` | YouTube schedule tab. |
-| `match_streams`, `live_goal_posts` (frontend) | same names | Live football pages. |
+| `match_streams`, `live_goal_posts` (frontend) | same names | Live football pages. A `match_streams` row with empty `url` = match listed on Buza only (no stream); a filled `url` must be a licensed link the admin saved. |
 | `creators`, `creator_dbs`, `creator_plans`, `creator_contacts`, `creator_banners`, `creator_credentials`, `central_access` (creator.html, other DB) | same names | Covered by the generic `listRows`/`upsertRow`/`deleteRow` actions. |
 | — | `download_queue` | **New.** URLs waiting to be downloaded as articles (`autoResearchTrending` fills it). |
 | — | `auto_post_queue` | **New.** Articles waiting to be posted to social platforms. |

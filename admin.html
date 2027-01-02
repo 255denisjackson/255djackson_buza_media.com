@@ -430,7 +430,7 @@ $('btn-scores').onclick=function(){
 function loadStreams(){
   B.listRows('match_streams').then(function(r){
     var rows=r.rows||[];
-    $('ms-list').innerHTML=rows.length?('<table><tr><th>Match</th><th>URL</th><th></th></tr>'+rows.map(function(x){return '<tr><td>'+esc(x.match_id)+'</td><td><a href="'+esc(x.url)+'" target="_blank" rel="noopener">'+esc(x.url)+'</a></td><td><button class="btn danger small" data-msdel="'+esc(x.match_id)+'">Delete</button></td></tr>'}).join('')+'</table>'):'<p class="muted">No stream links yet.</p>';
+    $('ms-list').innerHTML=rows.length?('<table><tr><th>Match</th><th>URL</th><th></th></tr>'+rows.map(function(x){return '<tr><td>'+esc(x.match_id)+'</td><td>'+(x.url?('<a href="'+esc(x.url)+'" target="_blank" rel="noopener">'+esc(x.url)+'</a>'):'<i>Listed on Buza — no stream link</i>')+'</td><td><button class="btn danger small" data-msdel="'+esc(x.match_id)+'">Delete</button></td></tr>'}).join('')+'</table>'):'<p class="muted">No listed matches or stream links yet.</p>';
     $('ms-list').querySelectorAll('[data-msdel]').forEach(function(b){ b.onclick=function(){ B.deleteRow('match_streams','match_id',b.getAttribute('data-msdel')).then(function(){ loadStreams(); }); }; });
   }).catch(function(){});
 }
