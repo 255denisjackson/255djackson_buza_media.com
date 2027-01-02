@@ -10,17 +10,21 @@ const today = new Date();
 const from = ymd(new Date(today - 2 * 864e5)), to = ymd(today);
 
 async function getJson(url) {
-  const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 BuzaMediaProbe' } });
-  const text = await r.text();
-  let j = null; try { j = JSON.parse(text); } catch { /* ignore */ }
-  return { status: r.status, j, text };
+  try {
+    const c = new AbortController(), t = setTimeout(() => c.abort(), 20000);
+    let r, text;
+    try { r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 BuzaMediaProbe' }, signal: c.signal }); text = await r.text(); }
+    finally { clearTimeout(t); }
+    let j = null; try { j = JSON.parse(text); } catch { /* ignore */ }
+    return { status: r.status, j, text };
+  } catch (e) { return { status: 0, j: null, text: String(e && e.message || e) }; }
 }
 
 const slugs = ['tan.1', 'sco.1', 'esp.2', 'eng.3', 'eng.4', 'eng.2', 'cyp.1', 'ita.1', 'eng.1', 'uefa.champions'];
 for (const slug of slugs) {
   const { status, j } = await getJson(`${BASE}${slug}/scoreboard?limit=300&dates=${from}-${to}`);
   const lg = (j && j.leagues && j.leagues[0]) || {};
-  log(`${slug}: http=${status} leagueName=${lg.name || ''} leagueSlug=${lg.slug || ''} events=${j && j.events ? j.events.length : 'n/a'} err=${j && j.message ? String(j.message).slice(0, 120) : ''}`);
+  try{log(`${slug}: http=${status} leagueName=${lg.name || ''} leagueSlug=${lg.slug || ''} events=${j && j.events ? j.events.length : 'n/a'} err=${j && j.message ? String(j.message).slice(0, 120) : ''}`);}catch(e){log(slug+' logerr '+e.message);}
 }
 
 // Broadcast / TV info: look at eng.1 + Champions League events over the last 10 days.
