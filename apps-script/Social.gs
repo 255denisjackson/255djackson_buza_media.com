@@ -357,7 +357,7 @@ function bzSocialPostArticle_(p) {
   if (!row) return { error: 'Article not found' };
   if (bzSetting_('social_auto_paused')) return { paused: true, note: 'social_auto_paused is on in site_settings.' };
   var caption = ((row.title || '') + '\n\n' + (bzSetting_('social_mentions') || '')).trim().slice(0, 2200);
-  var site = bzSetting_('site_base_url') || 'https://255denisjackson.github.io/255djackson_buza_media.com/';
+  var site = bzSetting_('site_base_url') || 'https://buzamedia.com/';
   caption += '\n\n' + String(site).replace(/\/?$/, '/') + '?a=' + (row.short_code || '');
   var out = row.image_url ? bzPostMetaImage_(String(row.image_url), caption) : { status: 'failed', results: [{ platform: 'facebook', status: 'failed', error: 'Article has no image.' }] };
   (out.results || []).forEach(function (r) {

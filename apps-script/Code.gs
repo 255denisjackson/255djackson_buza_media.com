@@ -594,7 +594,7 @@ var BZ_JOKES = [
 function bzMakeJoke_() { return { joke: BZ_JOKES[Math.floor(Math.random() * BZ_JOKES.length)] }; }
 function bzShare_(article) {
   var code = article.short_code || '';
-  var url = 'https://255denisjackson.github.io/255djackson_buza_media.com/?a=' + code;
+  var url = 'https://buzamedia.com/?a=' + code;
   var text = (article.title || '') + ' — Buza Media';
   return {
     url: url, text: text,
