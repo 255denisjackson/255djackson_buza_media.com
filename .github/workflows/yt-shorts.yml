@@ -10,6 +10,9 @@ on:
         default: '1'
   schedule:
     - cron: '0 3,6,9,13,17 * * *'
+  push: # the site's "Post to YouTube" button adds a file here
+    branches: [main]
+    paths: ['yt-queue/**']
 
 permissions:
   contents: write
@@ -34,9 +37,17 @@ jobs:
           BUZA_ADMIN_PASSWORD: ${{ secrets.BUZA_ADMIN_PASSWORD }}
           PER_RUN: ${{ github.event.inputs.count || '1' }}
           DAILY_MAX: '6'
+          QUEUE_ONLY: ${{ github.event_name == 'push' && '1' || '' }}
         run: node tools/yt-shorts.mjs
+      - name: Clear the handled requests
+        if: always() && github.event_name == 'push'
+        continue-on-error: true
+        run: |
+          git config user.name "Buza Media Bot"; git config user.email "bot@buzamedia.local"
+          git add -A yt-queue
+          if git diff --cached --quiet; then echo none; else git commit -q -m "Handled YouTube requests"; for i in 1 2 3; do git pull -q --rebase origin main && git push -q origin HEAD:main && break; sleep 3; done; fi
       - name: Send the story pictures to TikTok drafts
-        if: always()
+        if: always() && github.event_name != 'push'
         continue-on-error: true # TikTok must never stop the YouTube post
         env:
           BUZA_ADMIN_PASSWORD: ${{ secrets.BUZA_ADMIN_PASSWORD }}

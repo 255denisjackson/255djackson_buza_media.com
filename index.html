@@ -1920,6 +1920,23 @@ async function pushToYouTube(id,btn){ // admin only: post this story's video to 
   if(!p){showToast('Open the post first, then press Post to YouTube.','error');return;}
   if(YT_BET.test((p.title||'')+' '+(p.subtitle||''))){showToast('This story is about betting. Betting stories are not posted to YouTube.','error');return;}
   if(!p.video&&!p.photo){showToast('This post has no picture or video to post.','error');return;}
+  if(!p.video){ // picture story: the server makes the Short (same ffmpeg + artist song as the daily auto-post, with a sound check)
+    let gh='';try{gh=localStorage.getItem('buza_gh_tok')||'';}catch(e){}
+    if(!gh){gh=(window.prompt('One-time setup: paste your GitHub token (fine-grained, only this repository, Contents: Read and write). It stays only in this browser.')||'').trim();if(!gh)return;}
+    const lb=btn&&btn.querySelector('span'),ob=btn?btn.innerHTML:'';
+    if(btn){if(btn.dataset.busy)return;btn.dataset.busy='1';btn.disabled=true;if(lb)lb.textContent='Queuing…';}
+    try{
+      const path='yt-queue/'+String(p.id).replace(/[^a-z0-9-]/gi,'')+'.json',hd={Authorization:'Bearer '+gh,Accept:'application/vnd.github+json','Content-Type':'application/json'};
+      let sha;try{const g=await fetch(GH_REPO_API+path+'?ref=main',{headers:hd});if(g.ok)sha=(await g.json()).sha;}catch(e){}
+      const put=await fetch(GH_REPO_API+path,{method:'PUT',headers:hd,body:JSON.stringify({message:'YouTube request '+p.id,content:btoa(JSON.stringify({id:p.id,at:new Date().toISOString()})),branch:'main',sha})});
+      if(put.status===401||put.status===403||put.status===404){try{localStorage.removeItem('buza_gh_tok');}catch(e){}throw new Error('GitHub did not accept the token. Press the button again and paste a new one.');}
+      if(!put.ok)throw new Error('GitHub error '+put.status);
+      try{localStorage.setItem('buza_gh_tok',gh);}catch(e){}
+      showToast('Queued. The Short (with a song by one of your artists) will be on YouTube in about 3 to 5 minutes.','success');
+    }catch(e){showToast('Could not queue the YouTube post: '+String((e&&e.message)||e).slice(0,140),'error');}
+    if(btn){delete btn.dataset.busy;btn.disabled=false;btn.innerHTML=ob;}
+    return;
+  }
   if(!window.__ytUpload||(!p.video&&!window.__vsStill)){showToast('Open Video Studio once so the YouTube poster loads, then try again.','error');if(window.__vsOpen)window.__vsOpen();return;}
   const label=btn&&btn.querySelector('span'),old=btn?btn.innerHTML:'';
   if(btn){if(btn.dataset.busy)return;btn.dataset.busy='1';btn.disabled=true;if(label)label.textContent='Uploading…';else btn.innerHTML='<i class="ti ti-loader-2" aria-hidden="true"></i>';}

@@ -2,7 +2,7 @@
 // Runs on GitHub Actions (see .github/workflows/yt-shorts.yml). No betting stories. Max DAILY_MAX per day.
 // Needs the secret BUZA_ADMIN_PASSWORD (the admin password) and the YouTube channel connected on youtube.html.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync, statSync, existsSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync, statSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -123,12 +123,13 @@ export function synthMusic(a, dir, secs) {
   return { path, start: 0, label: 'Original Buza Media beat (no copyright)' };
 }
 async function chooseMusic(a, audioDir, tracks, dir) {
-  const src = process.env.MUSIC_SOURCE || 'synth';
+  const src = process.env.MUSIC_SOURCE || 'artists'; // a different song by a different artist on each post
   if (src === 'synth') return synthMusic(a, dir, SECS);
   if (src !== 'site') {
     const mine = ownSong(audioDir); if (mine) return mine;
     const clip = await artistClip(dir); if (clip) return clip;
-    log('artist clips not available, using a site track');
+    log('artist clips not available, using the original Buza Media beat');
+    return synthMusic(a, dir, SECS);
   }
   const t = pickTrack(a, tracks); return { path: join(audioDir, t), start: 0, label: t.replace(/\.[^.]+$/, '').replace(/_/g, ' ') };
 }
@@ -229,21 +230,33 @@ async function main() {
   const { token } = await api('/login', { method: 'POST', body: { email: EMAIL, password: PASS } });
   const posted = await api('/read?table=yt_posts&select=article_id,video_id,posted_at&order=posted_at.desc&limit=400', { token });
   const done = new Set(posted.map((p) => p.article_id)), today = eatDay(Date.now());
+  // stories the admin asked for with the site's "Post to YouTube" button: yt-queue/<id>.json files
+  const QDIR = join(ROOT, 'yt-queue'), qfiles = existsSync(QDIR) ? readdirSync(QDIR).filter((f) => /\.json$/.test(f)) : [];
+  const qids = qfiles.map((f) => f.replace(/\.json$/, '')).filter((x) => /^[0-9a-f-]{36}$/i.test(x));
+  const QUEUE_ONLY = process.env.QUEUE_ONLY === '1';
+  if (qids.length) log('asked for by the admin:', qids.join(', '));
   const todayN = posted.filter((p) => p.video_id !== 'skipped' && eatDay(p.posted_at) === today).length;
   log(`posted today: ${todayN}/${DAILY_MAX}`);
-  const room = Math.min(PER_RUN, DAILY_MAX - todayN);
-  if (room <= 0) { log('Daily limit reached.'); return; }
+  const room = QUEUE_ONLY ? 0 : Math.min(PER_RUN, DAILY_MAX - todayN);
+  if (room <= 0 && !qids.length) { log(QUEUE_ONLY ? 'Nothing in the queue.' : 'Daily limit reached.'); return; }
   const arts = await api('/read?table=articles&select=id,title,subtitle,image_url,video_url,published_at,view_count,category_id&eq=status:published&order=published_at.desc&limit=80', { token });
   const todo = arts.filter((a) => !done.has(a.id) && a.image_url && /^https?:/i.test(a.image_url) && !BET.test(`${a.title} ${a.subtitle || ''}`));
   // the story getting the most attention goes first: most views among the last 3 days, then the newest
   const recent = Date.now() - 72 * 3600e3, score = (a) => (+a.view_count || 0) * 1000 + (Date.parse(a.published_at) > recent ? 500 : 0) + (Date.parse(a.published_at) || 0) / 1e11;
   todo.sort((x, y) => score(y) - score(x));
-  log(`stories waiting for YouTube: ${todo.length}`);
-  if (!todo.length) return;
+  const queued = [];
+  for (const id of qids) {
+    if (done.has(id)) { log('already on YouTube:', id); continue; }
+    try { const r = await api('/read?table=articles&select=id,title,subtitle,image_url,video_url,published_at,view_count,category_id&eq=id:' + id, { token }); const q = r[0];
+      if (q && q.image_url && /^https?:/i.test(q.image_url) && !BET.test(`${q.title} ${q.subtitle || ''}`)) queued.push(q); else log('cannot use queued story:', id); } catch (e) { log('queue read failed:', e.message); }
+  }
+  const list = [...queued, ...todo.filter((x) => !qids.includes(x.id))];
+  log(`stories waiting for YouTube: ${list.length} (${queued.length} asked for)`);
+  if (!list.length) { for (const f of qfiles) try { rmSync(join(QDIR, f)); } catch {} return; }
   const audioDir = join(ROOT, 'audio'), tracks = readdirSync(audioDir).filter((f) => /\.(aac|mp3|m4a)$/i.test(f)).sort();
   let ok = 0;
-  for (const a of todo) {
-    if (ok >= room) break;
+  for (const a of list) {
+    if (ok >= room + queued.length) break;
     try {
       const dir = mkdtempSync(join(tmpdir(), 'yt-')), img = await download(a.image_url, join(dir, 'p.jpg'));
       const music = await chooseMusic(a, audioDir, tracks, dir); log('music:', music.label);
@@ -269,7 +282,8 @@ async function main() {
       if (/image/.test(e.message) && !DRY) { try { await api('/write', { method: 'POST', token, body: { table: 'yt_posts', op: 'upsert', values: { article_id: a.id, video_id: 'skipped', title: a.title } } }); } catch {} }
     }
   }
+  for (const f of qfiles) try { rmSync(join(QDIR, f)); } catch {} // the requests are handled
   log(`done: ${ok} posted`);
-  if (!ok && todo.length) process.exitCode = 1;
+  if (!ok && list.length) process.exitCode = 1;
 }
 if (import.meta.url === `file://${process.argv[1]}`) main().catch((e) => { console.error('FAILED:', e.message); process.exit(1); });
