@@ -50,7 +50,7 @@ const articles = rows.map((a) => {
   const original = !a.source_url;
   const desc = cut(plain(a.subtitle) || plain(a.body), 200);
   return {
-    code: a.short_code, title: plain(a.title), desc, image: a.image_url || SITE + 'og-default.jpg',
+    id: a.id, code: a.short_code, title: plain(a.title), desc, image: a.image_url || SITE + 'og-default.jpg',
     hasImage: !!a.image_url, pub, author: plain(a.author) || NAME, cat: a.categories?.name || 'Habari',
     sourceName: a.source_name || '', sourceUrl: a.source_url || '', original, body: String(a.body || ''),
     indexable: original || INDEX_AGGREGATED,
@@ -73,7 +73,7 @@ function articlePage(a) {
 <html lang="sw"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(a.title)} | ${NAME}</title>
 <meta name="description" content="${esc(a.desc)}">
-<meta name="robots" content="${a.indexable ? 'index,follow,max-image-preview:large' : 'noindex,follow'}">
+<meta name="robots" content="${a.indexable ? 'index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1' : 'noindex,follow'}">
 <link rel="canonical" href="${a.url}">
 <link rel="icon" href="${SITE}favicon.ico"><link rel="apple-touch-icon" href="${SITE}icon-180.png">
 <meta property="og:type" content="article"><meta property="og:site_name" content="${NAME}"><meta property="og:locale" content="sw_TZ">
@@ -101,6 +101,7 @@ ${a.hasImage ? `<img class="hero" src="${esc(a.image)}" alt="${esc(a.title)}" wi
 ${paras}
 <a class="btn" href="${SITE}?a=${a.code}">Soma kwenye Buza Media</a>
 </article></main>
+<script>(function(){try{var i=${JSON.stringify(a.id || '')},k='v_'+i;if(!i||sessionStorage.getItem(k))return;sessionStorage.setItem(k,'1');fetch('https://br-raspy-field-bgzj5dy6-buzaadmin.compute.c-9.eu-central-1.aws.neon.tech/view',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:i}),keepalive:true}).catch(function(){});}catch(e){}})();</script>
 <footer><a href="${SITE}">Buza Media</a> · <a href="${SITE}privacy-policy.html">Faragha</a> · <a href="${SITE}terms-of-service.html">Masharti</a></footer>
 </body></html>`;
 }
