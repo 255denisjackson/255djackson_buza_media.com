@@ -728,6 +728,7 @@ nav{background:var(--primary);color:#fff;position:-webkit-sticky;position:sticky
     <button class="engage-btn" onclick="downloadPostCard()"><i class="ti ti-download" aria-hidden="true"></i> Download banner</button>
     <button class="engage-btn hidden" id="push-social-btn" onclick="pushToSocial(currentArticleId,this)"><i class="ti ti-send" aria-hidden="true"></i> <span>Post to social</span></button>
     <button class="engage-btn hidden" id="push-yt-btn" onclick="pushToYouTube(currentArticleId,this)"><i class="ti ti-brand-youtube" aria-hidden="true"></i> <span>Post to YouTube</span></button>
+    <button class="engage-btn hidden" id="push-tt-btn" onclick="pushToTikTok(currentArticleId,this)"><i class="ti ti-brand-tiktok" aria-hidden="true"></i> <span>Post to TikTok</span></button>
     <button class="engage-btn hidden" id="use-banner-btn" onclick="useArticleInBanner(this)"><i class="ti ti-photo-edit" aria-hidden="true"></i> <span>Use in banner</span></button>
     <button class="engage-btn hidden" id="download-video-btn" onclick="downloadVideo()"><i class="ti ti-video" aria-hidden="true"></i> Download video</button>
     <div class="share-wrap">
@@ -1869,7 +1870,7 @@ function kickSocialPoster(){ // ask the server to design + post the card right a
   try{window.sheetInvoke('social-poster',{}).catch(function(){});}catch(e){}
 }
 const YT_BET=/\bbet(s|ting|ika|pawa|way|9ja)?\b|\bodds\b|sportpesa|sportybet|betway|1xbet|22bet|melbet|meridian ?bet|premier ?bet|\bmkeka\b|kubashiri|ubashiri|gambl|casino|kasino|jackpot|parimatch|betika|\bpredictions?\b|\bslots?\b|aviator/i;
-async function makeShortBlob(p){ // vertical 1080x1920 Short: blurred picture, framed picture, TRENDING badge, category, headline, details, logo, "Powered by Denis Jackson" + site music
+async function makeShortBlob(p,still){ // vertical 1080x1920 Short: blurred picture, framed picture, TRENDING badge, category, headline, details, logo, "Powered by Denis Jackson" + site music
   const load=u=>new Promise((res,rej)=>{const im=new Image();im.crossOrigin='anonymous';im.onload=()=>res(im);im.onerror=()=>rej(new Error('picture'));im.src=u;});
   let im;try{im=await load(p.photo);}catch(e){try{im=await load(PHOTO_PROXY(p.photo));}catch(e2){throw new Error('The picture could not be loaded.');}}
   const W=1080,H=1920,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
@@ -1904,6 +1905,7 @@ async function makeShortBlob(p){ // vertical 1080x1920 Short: blurred picture, f
   x.fillStyle='#16d8e6';x.font='bold 46px '+F;x.textAlign='center';x.fillText('Powered by Denis Jackson',W/2,1790);x.textAlign='left';
   x.fillStyle='#ff3b30';x.fillRect(0,1896,W,14);
   try{const lg=await load('logo-white.png');x.drawImage(lg,40,56,250,250*lg.height/lg.width);}catch(e){}
+  if(still)return await new Promise(r=>c.toBlob(r,'image/jpeg',0.9)); // picture post for TikTok drafts: no music, no video
   // music: our own site tracks only (never a preview clip of someone else's song); team tracks only for their teams
   const T=(String(p.title||'')+' '+String(p.excerpt||'')).toLowerCase();let track;
   if(/simba/.test(T)&&/yanga/.test(T))track='simba_vs_yanga';else if(/simba/.test(T))track='simba_only';else if(/yanga/.test(T))track='yanga_only';
@@ -1939,6 +1941,49 @@ async function pushToYouTube(id,btn){ // admin only: post this story's video to 
     try{await sb.from('yt_posts').upsert({article_id:p.id,video_id:vid,title:p.title});}catch(e){}
     showToast('Posted on YouTube: https://youtu.be/'+vid,'success');
   }catch(e){showToast('Could not post to YouTube: '+String((e&&e.message)||e).slice(0,140),'error');}
+  if(btn){delete btn.dataset.busy;btn.disabled=false;btn.innerHTML=old;}
+}
+/* Post to TikTok (admin only): makes the designed picture card, publishes it on the site (TikTok only accepts pictures from our
+   verified address), then sends it to the connected TikTok account's DRAFTS. Open TikTok and press Post there.
+   Publishing the picture needs a GitHub token (repo contents: write) - asked for once and kept only in this browser. */
+const TT_PHOTO_BASE='https://255denisjackson.github.io/255djackson_buza_media.com/',GH_REPO_API='https://api.github.com/repos/255denisjackson/255djackson_buza_media.com/contents/';
+async function pushToTikTok(id,btn){
+  if(!isLoggedIn||!id)return;
+  const p=(typeof posts!=='undefined'?posts:[]).find(x=>String(x.id)===String(id));
+  if(!p){showToast('Open the post first, then press Post to TikTok.','error');return;}
+  if(YT_BET.test((p.title||'')+' '+(p.subtitle||''))){showToast('This story is about betting. Betting stories are not posted.','error');return;}
+  if(!p.photo){showToast('This post has no picture to post.','error');return;}
+  const nt=neonToken();if(!nt){showToast('Please log in again.','error');return;}
+  let gh='';try{gh=localStorage.getItem('buza_gh_tok')||'';}catch(e){}
+  if(!gh){gh=(window.prompt('One-time setup: paste your GitHub token (fine-grained, only this repository, Contents: Read and write). It stays only in this browser.')||'').trim();if(!gh)return;}
+  const label=btn&&btn.querySelector('span'),old=btn?btn.innerHTML:'';
+  if(btn){if(btn.dataset.busy)return;btn.dataset.busy='1';btn.disabled=true;if(label)label.textContent='Making picture…';else btn.innerHTML='<i class="ti ti-loader-2" aria-hidden="true"></i>';}
+  const step=t=>{if(label)label.textContent=t;};
+  try{
+    showToast('Making the picture for TikTok… then it goes to your TikTok drafts.','success');
+    const blob=await makeShortBlob(p,true);if(!blob)throw new Error('The picture could not be made.');
+    const b64=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(',')[1]);fr.onerror=()=>rej(new Error('read'));fr.readAsDataURL(blob);});
+    const path='tt/'+String(p.id).replace(/[^a-z0-9-]/gi,'')+'.jpg',hd={Authorization:'Bearer '+gh,Accept:'application/vnd.github+json','Content-Type':'application/json'};
+    step('Publishing…');
+    let sha;try{const g=await fetch(GH_REPO_API+path+'?ref=main',{headers:hd});if(g.ok)sha=(await g.json()).sha;}catch(e){}
+    const put=await fetch(GH_REPO_API+path,{method:'PUT',headers:hd,body:JSON.stringify({message:'TikTok picture '+p.id,content:b64,branch:'main',sha})});
+    if(put.status===401||put.status===403||put.status===404){try{localStorage.removeItem('buza_gh_tok');}catch(e){}throw new Error('GitHub did not accept the token. Press the button again and paste a new one.');}
+    if(!put.ok)throw new Error('GitHub error '+put.status);
+    try{localStorage.setItem('buza_gh_tok',gh);}catch(e){}
+    const url=TT_PHOTO_BASE+path;let live=false;
+    for(let i=0;i<40&&!live;i++){ // the site takes a minute or two to publish the new picture
+      step('Publishing… '+(i+1));
+      live=await new Promise(r=>{const im=new Image();im.onload=()=>r(true);im.onerror=()=>r(false);im.src=url+'?t='+Date.now();});
+      if(!live)await new Promise(r=>setTimeout(r,6000));
+    }
+    if(!live)throw new Error('The picture is not live on the site yet. Wait a minute and press the button again.');
+    step('Sending to TikTok…');
+    const body={action:'photo_draft',images:[url],title:String(p.title||'Buza Media').slice(0,90),description:((p.subtitle?p.subtitle+'\n\n':'')+'Soma habari kamili: '+articleLink(p)+'\n\n#Tanzania #BuzaMedia #Habari').slice(0,4000),article_id:p.id};
+    const r=await fetch(NEON_API+'/tiktok',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+nt.token},body:JSON.stringify(body)});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok||j.error)throw new Error(j.error||'TikTok said no ('+r.status+')');
+    showToast('Sent to your TikTok drafts. Open TikTok, find the draft and press Post.','success');
+  }catch(e){showToast('Could not send to TikTok: '+String((e&&e.message)||e).slice(0,160),'error');}
   if(btn){delete btn.dataset.busy;btn.disabled=false;btn.innerHTML=old;}
 }
 async function pushToSocial(id,btn){ // admin only: send this post to the connected social pages right now
@@ -3796,7 +3841,7 @@ function openArticle(id,asEntry){
   document.getElementById('article-hero').classList.toggle('portrait',p.orientation==='portrait');
   document.getElementById('download-video-btn').classList.toggle('hidden',!(p.mediaType==='video'&&p.video)||!!ytId);
   document.getElementById('push-social-btn').classList.toggle('hidden',!(isLoggedIn&&p.status==='published'));
-  {const yb=document.getElementById('push-yt-btn');if(yb)yb.classList.toggle('hidden',!(isLoggedIn&&p.status==='published'));}
+  {const yb=document.getElementById('push-yt-btn');if(yb)yb.classList.toggle('hidden',!(isLoggedIn&&p.status==='published'));const tb=document.getElementById('push-tt-btn');if(tb)tb.classList.toggle('hidden',!(isLoggedIn&&p.status==='published'));}
   {const ub=document.getElementById('use-banner-btn');if(ub)ub.classList.toggle('hidden',!(isLoggedIn&&p.photo));}
   renderArticleText(id);
   document.getElementById('view-public').classList.add('hidden');
@@ -3931,7 +3976,7 @@ async function doLogout(){
   try{await sb.auth.signOut();}catch(e){}
   isLoggedIn=false;
   const psb=document.getElementById('push-social-btn');if(psb)psb.classList.add('hidden');
-  {const ypb=document.getElementById('push-yt-btn');if(ypb)ypb.classList.add('hidden');}
+  {const ypb=document.getElementById('push-yt-btn');if(ypb)ypb.classList.add('hidden');const tpb=document.getElementById('push-tt-btn');if(tpb)tpb.classList.add('hidden');}
   {const ub=document.getElementById('use-banner-btn');if(ub)ub.classList.add('hidden');}
   renderNavLoggedOut();
   goHome();
@@ -4220,7 +4265,7 @@ function renderPostsTable(){
     <td style="font-size:.74rem;color:var(--muted)">${fmtDateShort(p.date)}</td>
     <td><div style="display:flex;gap:.3rem">
       <button class="btn btn-sm btn-secondary" onclick="openEdit('${p.id}')"><i class="ti ti-edit" aria-hidden="true"></i></button>
-      ${p.status==='published'?`<button class="btn btn-sm btn-secondary" title="Post to social media" onclick="pushToSocial('${p.id}',this)"><i class="ti ti-send" aria-hidden="true"></i></button><button class="btn btn-sm btn-secondary" title="Post to YouTube" onclick="pushToYouTube('${p.id}',this)"><i class="ti ti-brand-youtube" aria-hidden="true"></i></button>`:''}
+      ${p.status==='published'?`<button class="btn btn-sm btn-secondary" title="Post to social media" onclick="pushToSocial('${p.id}',this)"><i class="ti ti-send" aria-hidden="true"></i></button><button class="btn btn-sm btn-secondary" title="Post to YouTube" onclick="pushToYouTube('${p.id}',this)"><i class="ti ti-brand-youtube" aria-hidden="true"></i></button><button class="btn btn-sm btn-secondary" title="Post to TikTok" onclick="pushToTikTok('${p.id}',this)"><i class="ti ti-brand-tiktok" aria-hidden="true"></i></button>`:''}
       <button class="btn btn-sm btn-secondary" style="font-size:.7rem" onclick="toggleStatus('${p.id}')">${p.status==='published'?'Unpublish':'Publish'}</button>
       <button class="btn btn-sm btn-danger" onclick="deletePost('${p.id}')"><i class="ti ti-trash" aria-hidden="true"></i></button>
     </div></td>
@@ -4236,7 +4281,7 @@ function renderPostsTable(){
       </div>
       <div class="post-card-item-actions">
         <button class="btn btn-sm btn-secondary" onclick="openEdit('${p.id}')"><i class="ti ti-edit" aria-hidden="true"></i> Edit</button>
-        ${p.status==='published'?`<button class="btn btn-sm btn-secondary" onclick="pushToSocial('${p.id}',this)"><i class="ti ti-send" aria-hidden="true"></i> Post to social</button> <button class="btn btn-sm btn-secondary" onclick="pushToYouTube('${p.id}',this)"><i class="ti ti-brand-youtube" aria-hidden="true"></i> Post to YouTube</button>`:''}
+        ${p.status==='published'?`<button class="btn btn-sm btn-secondary" onclick="pushToSocial('${p.id}',this)"><i class="ti ti-send" aria-hidden="true"></i> Post to social</button> <button class="btn btn-sm btn-secondary" onclick="pushToYouTube('${p.id}',this)"><i class="ti ti-brand-youtube" aria-hidden="true"></i> Post to YouTube</button> <button class="btn btn-sm btn-secondary" onclick="pushToTikTok('${p.id}',this)"><i class="ti ti-brand-tiktok" aria-hidden="true"></i> Post to TikTok</button>`:''}
         <button class="btn btn-sm btn-secondary" onclick="toggleStatus('${p.id}')">${p.status==='published'?'Unpublish':'Publish'}</button>
         <button class="btn btn-sm btn-danger" onclick="deletePost('${p.id}')"><i class="ti ti-trash" aria-hidden="true"></i></button>
       </div>

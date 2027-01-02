@@ -12,7 +12,7 @@ on:
     - cron: '0 3,6,9,13,17 * * *'
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: yt-shorts
@@ -35,3 +35,10 @@ jobs:
           PER_RUN: ${{ github.event.inputs.count || '1' }}
           DAILY_MAX: '6'
         run: node tools/yt-shorts.mjs
+      - name: Send the story pictures to TikTok drafts
+        if: always()
+        continue-on-error: true # TikTok must never stop the YouTube post
+        env:
+          BUZA_ADMIN_PASSWORD: ${{ secrets.BUZA_ADMIN_PASSWORD }}
+          PER_RUN: '1'
+        run: node tools/tt-photos.mjs

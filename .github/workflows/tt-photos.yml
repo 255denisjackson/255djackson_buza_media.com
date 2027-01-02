@@ -8,8 +8,6 @@ on:
       count:
         description: 'How many stories to send now'
         default: '1'
-  schedule:
-    - cron: '0 4,10,15 * * *'
 
 permissions:
   contents: write
