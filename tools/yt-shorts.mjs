@@ -20,16 +20,16 @@ const DRY = process.env.DRY_RUN === '1';
 const ROOT = resolve(process.env.ROOT || '.');
 
 // betting / gambling stories are never posted
-const BET = /\bbet(s|ting|ika|pawa|way|9ja)?\b|\bodds\b|sportpesa|sportybet|betway|1xbet|22bet|melbet|meridian ?bet|premier ?bet|\bmkeka\b|kubashiri|ubashiri|gambl|casino|kasino|jackpot|parimatch|betika|\bpredictions?\b|\bslots?\b|aviator/i;
+export const BET = /\bbet(s|ting|ika|pawa|way|9ja)?\b|\bodds\b|sportpesa|sportybet|betway|1xbet|22bet|melbet|meridian ?bet|premier ?bet|\bmkeka\b|kubashiri|ubashiri|gambl|casino|kasino|jackpot|parimatch|betika|\bpredictions?\b|\bslots?\b|aviator/i;
 
 const log = (...a) => console.log(...a);
-async function api(path, { method = 'GET', token, body } = {}) {
+export async function api(path, { method = 'GET', token, body } = {}) {
   const r = await fetch(NEON + path, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(`${path}: ${j.error || r.status}`);
   return j;
 }
-const eatDay = (d) => new Date(new Date(d).getTime() + 3 * 3600e3).toISOString().slice(0, 10);
+export const eatDay = (d) => new Date(new Date(d).getTime() + 3 * 3600e3).toISOString().slice(0, 10);
 
 function wrap(text, width = 22, maxLines = 6) {
   const words = String(text).replace(/\s+/g, ' ').trim().split(' '), lines = []; let cur = '';
@@ -47,9 +47,9 @@ function findFont(bold = true) {
   try { return execFileSync('fc-match', ['-f', '%{file}', bold ? 'sans:bold' : 'sans']).toString(); } catch { return ''; }
 }
 
-const CATS = { 1: 'HABARI', 2: 'SIASA', 3: 'TEKNOLOJIA', 4: 'BIASHARA', 5: 'MICHEZO', 6: 'ULIMWENGU', 7: 'BURUDANI', 8: 'MISS GRAND' };
+export const CATS = { 1: 'HABARI', 2: 'SIASA', 3: 'TEKNOLOJIA', 4: 'BIASHARA', 5: 'MICHEZO', 6: 'ULIMWENGU', 7: 'BURUDANI', 8: 'MISS GRAND' };
 const MONTHS = ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ago', 'Sep', 'Okt', 'Nov', 'Des'];
-const dateSw = (iso) => { const d = new Date(new Date(iso).getTime() + 3 * 3600e3); return isNaN(d) ? '' : `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
+export const dateSw = (iso) => { const d = new Date(new Date(iso).getTime() + 3 * 3600e3); return isNaN(d) ? '' : `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
 
 // Music comes only from our own site tracks (audio/ folder). Team tracks only for their own teams; mood by category.
 export function pickTrack(a, tracks) {
@@ -151,7 +151,8 @@ function overlayPng(path, W = 1080, H = 1920) {
   writeFileSync(path, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), pngChunk('IHDR', ihdr), pngChunk('IDAT', zlib.deflateSync(raw, { level: 6 })), pngChunk('IEND', Buffer.alloc(0))]));
 }
 
-export function makeShort({ imgPath, title, subtitle = '', catName = 'HABARI', dateStr = '', audioPath, audioStart = 0, out, secs = SECS }) {
+export function makeShort({ imgPath, title, subtitle = '', catName = 'HABARI', dateStr = '', audioPath, audioStart = 0, out, secs = SECS, still = false }) {
+  if (still) secs = 100000; // a picture, not a video: the progress bar stays out of view
   const dir = mkdtempSync(join(tmpdir(), 'sh-')), bold = findFont(true), reg = findFont(false);
   const esc = (p) => p.replace(/\\/g, '/').replace(/:/g, '\\:');
   const hl = wrap(title, 23, 4), sl = wrap(subtitle, 38, 3).filter(Boolean);
@@ -193,13 +194,18 @@ export function makeShort({ imgPath, title, subtitle = '', catName = 'HABARI', d
   const args = ['-y', '-loglevel', 'error', '-loop', '1', '-framerate', '30', '-t', String(secs), '-i', imgPath, '-i', ov];
   if (hasLogo) args.push('-i', logo); else args.push('-f', 'lavfi', '-i', 'color=c=black:s=2x2:d=1');
   args.push('-f', 'lavfi', '-i', `color=c=0xff3b30:s=1080x14:r=30:d=${secs}`);
+  if (still) { // one finished frame as a JPEG picture (TikTok picture posts)
+    args.push('-filter_complex', f, '-map', '[v]', '-ss', '2.6', '-frames:v', '1', '-q:v', '2', '-pix_fmt', 'yuvj420p', out);
+    execFileSync('ffmpeg', args, { stdio: ['ignore', 'inherit', 'inherit'] });
+    return out;
+  }
   args.push('-stream_loop', '-1', ...(audioStart ? ['-ss', String(audioStart)] : []), '-i', audioPath, '-filter_complex', f, '-map', '[v]', '-map', '4:a', '-af', fade, '-t', String(secs),
     '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p', '-r', '30', '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-ac', '2', '-aspect', '9:16', '-movflags', '+faststart', out);
   execFileSync('ffmpeg', args, { stdio: ['ignore', 'inherit', 'inherit'] });
   return out;
 }
 
-async function download(url, to) {
+export async function download(url, to) {
   const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; BuzaMediaBot/1.0)', Accept: 'image/*' }, redirect: 'follow', signal: AbortSignal.timeout(30000) });
   if (!r.ok) throw new Error('image ' + r.status);
   const buf = Buffer.from(await r.arrayBuffer()); if (buf.length < 4000) throw new Error('image too small');
