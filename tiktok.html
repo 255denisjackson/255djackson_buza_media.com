@@ -92,8 +92,18 @@
     <div id="connected" class="hide">
       <div class="acct"><img id="av" alt="TikTok profile picture"><div><b id="nick"></b><br><span class="pill ok">Connected</span></div></div>
       <div class="hint" id="perm-line" style="margin:.4rem 0"></div>
-      <button class="sec" id="b-disc">Disconnect TikTok</button> <button class="sec" id="b-recon">Reconnect</button>
+      <div id="acc-pick" class="hide" style="margin:.5rem 0"><div class="hint" id="acc-count"></div><select id="acc-sel"></select></div>
+      <button class="sec" id="b-disc">Disconnect this account</button> <button class="sec" id="b-recon">Add another account</button>
+      <p class="hint" style="margin:.5rem 0 0">To add a different TikTok account, first log out of TikTok in this browser (or use a private tab), then press Connect and log in with the other account. Add the second account under Target users in the TikTok sandbox too.</p>
       <span class="hint">Disconnecting revokes and deletes the stored TikTok tokens.</span>
+    </div>
+    <div id="keys" class="hide" style="margin-top:1rem;padding-top:1rem;border-top:1px solid var(--line,#ddd)">
+      <b>TikTok app keys</b>
+      <p class="hint" style="margin:.3rem 0">In TikTok for Developers add this Redirect URI to your app: <code id="redir" style="word-break:break-all"></code></p>
+      <label for="ck">Client Key</label><input id="ck" autocomplete="off">
+      <label for="cs">Client Secret</label><input id="cs" type="password" autocomplete="off">
+      <div class="row" style="margin-top:.7rem"><button class="sec" id="b-keys">Save keys</button></div>
+      <div id="keys-msg"></div>
     </div>
     <div id="connect-msg"></div>
   </section>
@@ -150,42 +160,52 @@
   <div style="color:var(--soft);margin-top:.4rem">&copy; 2026 Buza Media</div>
 </footer>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 (function(){
 'use strict';
-var SB_URL='https://gxfwjicztemfpxfjbdqq.supabase.co',SB_KEY='sb_publishable_zz-T8b1gItOWTM2R43t-jQ_--qts2s8';
-var sb=window.supabase.createClient(SB_URL,SB_KEY);
+var NEON='https://br-raspy-field-bgzj5dy6-buzaadmin.compute.c-9.eu-central-1.aws.neon.tech',TOK='buza_neon_tok';
+function tok(){try{var t=JSON.parse(localStorage.getItem(TOK)||'null');if(t&&t.token&&t.exp*1000>Date.now())return t;}catch(e){}return null;}
 var $=function(i){return document.getElementById(i);};
-var granted=[],MAX=50*1024*1024, creatorInfo=null, pickedFile=null, videoSec=0, busy=false;
+var accts=[],cur='',granted=[],MAX=50*1024*1024, creatorInfo=null, pickedFile=null, videoSec=0, busy=false;
 var LABEL={PUBLIC_TO_EVERYONE:'Everyone',MUTUAL_FOLLOW_FRIENDS:'Friends',FOLLOWER_OF_CREATOR:'Followers',SELF_ONLY:'Only me'};
 var STATUS={PROCESSING_UPLOAD:'TikTok is receiving the video…',PROCESSING_DOWNLOAD:'TikTok is processing the video…',SEND_TO_USER_INBOX:'The video was sent to the creator’s TikTok inbox.',PUBLISH_COMPLETE:'Posted. The video is now on TikTok.'};
 
 function show(id,on){$(id).classList.toggle('hide',!on);}
 function note(id,text,kind){$(id).innerHTML=text?'<div class="msg '+(kind||'warn')+'"></div>':'';if(text)$(id).firstChild.textContent=text;}
 async function api(action,extra){
-  var r=await sb.functions.invoke('tiktok-api',{body:Object.assign({action:action},extra||{})});
-  if(r.error){var m=r.error.message;try{var j=await r.error.context.json();if(j&&j.error)m=j.error;}catch(e){}throw new Error(m);}
-  if(r.data&&r.data.error)throw new Error(r.data.error);
-  return r.data;
+  var t=tok();if(!t)throw new Error('Please sign in again.');
+  var r=await fetch(NEON+'/tiktok',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+t.token},body:JSON.stringify(Object.assign({action:action,account:cur||undefined},extra||{}))});
+  var j=await r.json().catch(function(){return {};});
+  if(r.status===401){localStorage.removeItem(TOK);refresh(null);throw new Error('Please sign in again.');}
+  if(!r.ok||j.error)throw new Error(j.error||'Request failed ('+r.status+')');
+  return j;
 }
 function rand(){var a=new Uint8Array(12);crypto.getRandomValues(a);return Array.from(a,function(b){return b.toString(16).padStart(2,'0');}).join('');}
 
 /* ---------- sign-in ---------- */
 $('b-login').onclick=async function(){
-  note('login-msg','');
-  var r=await sb.auth.signInWithPassword({email:$('em').value.trim(),password:$('pw').value});
-  if(r.error)note('login-msg',r.error.message,'bad');
+  var btn=$('b-login');note('login-msg','');btn.disabled=true;var old=btn.textContent;btn.textContent='Signing in…';
+  try{
+    var body=JSON.stringify({email:$('em').value.trim(),password:$('pw').value}),r=null,j=null,last=null;
+    for(var i=0;i<4;i++){ // the server may be waking up: try again a few times before giving up
+      try{r=await fetch(NEON+'/login',{method:'POST',headers:{'Content-Type':'application/json'},body:body});j=await r.json().catch(function(){return {};});last=null;break;}
+      catch(e){last=e;btn.textContent='Waking up the server… ('+(i+1)+'/4)';await new Promise(function(x){setTimeout(x,1500*(i+1));});}
+    }
+    if(last)throw new Error('Could not reach the server. Check your internet and press Sign in again.');
+    if(!r.ok||!j.token)throw new Error(j.error||'Invalid email or password.');
+    localStorage.setItem(TOK,JSON.stringify({token:j.token,exp:j.exp,user:j.user}));refresh(tok());
+  }catch(e){note('login-msg',e.message,'bad');}
+  btn.disabled=false;btn.textContent=old;
 };
-$('b-logout').onclick=async function(){await sb.auth.signOut();};
+['em','pw'].forEach(function(id){var el=$(id);if(el)el.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();$('b-login').click();}});});
+$('b-logout').onclick=function(){localStorage.removeItem(TOK);refresh(null);};
 var chain=Promise.resolve();
 function refresh(session){chain=chain.then(function(){return doRefresh(session);}).catch(function(){});return chain;}
-sb.auth.onAuthStateChange(function(_e,session){refresh(session);});
 
 async function doRefresh(session){
   var on=!!session;show('login-form',!on);show('login-done',on);show('c-connect',on);
   if(!on){show('c-post',false);return;}
-  $('who').textContent=session.user.email;
+  $('who').textContent=(session.user&&session.user.email)||'';
   await handleCallback();
   await loadStatus();
 }
@@ -206,15 +226,21 @@ async function loadStatus(){
   try{
     var s=await api('status');
     show('not-connected',!s.connected);show('connected',s.connected);
-    $('cfg-hint').textContent=s.configured?'':'The TikTok app keys have not been saved on the server yet.';
-    $('b-connect').disabled=!s.configured;
-    granted=s.granted||[];
+    $('cfg-hint').textContent=s.configured?'':'Save the TikTok Client Key and Secret below first.';
+    $('b-connect').disabled=!s.configured;$('redir').textContent=s.redirect_uri||'';show('keys',!s.configured||!s.connected);
+    accts=s.accounts||[];
+    if(!accts.some(function(x){return x.open_id===cur;}))cur=accts[0]?accts[0].open_id:'';
+    var ca=accts.filter(function(x){return x.open_id===cur;})[0]||accts[0]||{};
+    granted=ca.granted||[];
+    var sel=$('acc-sel');sel.innerHTML='';
+    accts.forEach(function(x){var o=document.createElement('option');o.value=x.open_id;o.textContent=x.display_name||'TikTok account';if(x.open_id===cur)o.selected=true;sel.appendChild(o);});
+    $('acc-count').textContent=accts.length>1?accts.length+' accounts connected. Choose the account to post with:':'';
+    show('acc-pick',accts.length>1);
     if(s.connected){
-      var exp=s.token_expires_at?new Date(s.token_expires_at):null;
-      $('perm-line').textContent='Permissions: '+granted.filter(function(g){return g!=='user.info.basic';}).join(', ')+(exp?' · access renews automatically (current token valid until '+exp.toLocaleString()+')':'');
+      $('perm-line').textContent='Permissions: '+granted.filter(function(g){return g!=='user.info.basic';}).join(', ')+' · access renews automatically';
       buildModes();
-      $('nick').textContent=s.account.display_name||'TikTok account';
-      if(s.account.avatar_url)$('av').src=s.account.avatar_url;
+      $('nick').textContent=ca.display_name||'TikTok account';
+      if(ca.avatar_url)$('av').src=ca.avatar_url;
       await loadCreator();loadHist();
     }else show('c-post',false);
   }catch(e){note('connect-msg',e.message,'bad');}
@@ -225,9 +251,11 @@ function connect(){
   return api('auth_url',{state:(function(){var st=rand();sessionStorage.setItem('tt_state',st);return st;})(),scopes:sc}).then(function(r){location.href=r.url;}).catch(function(e){note('connect-msg',e.message,'bad');});
 }
 $('b-connect').onclick=connect;
+$('b-keys').onclick=async function(){try{await api('save_client',{client_key:$('ck').value,client_secret:$('cs').value});$('cs').value='';note('keys-msg','Saved.','ok');await loadStatus();}catch(e){note('keys-msg',e.message,'bad');}};
 $('b-recon').onclick=function(){show('not-connected',true);show('connected',false);};
+$('acc-sel').onchange=function(){cur=this.value;show('c-post',false);loadStatus();};
 $('b-disc').onclick=async function(){
-  if(!confirm('Disconnect the TikTok account and delete the stored tokens?'))return;
+  if(!confirm('Disconnect this TikTok account and delete its stored tokens?'))return;
   try{await api('disconnect');note('connect-msg','Disconnected. The stored TikTok tokens were deleted.','ok');await loadStatus();}
   catch(e){note('connect-msg',e.message,'bad');}
 };
@@ -298,10 +326,13 @@ function modeUi(){
   updateUi();
 }
 function prog(p){show('prog',p!==null);$('prog-bar').style.width=(p||0)+'%';}
-async function upload(path,token,file,cb){
-  cb(30);
-  var up=await sb.storage.from('social-videos').uploadToSignedUrl(path,token,file,{contentType:'video/mp4'});
-  if(up.error)throw new Error('Upload failed: '+up.error.message);
+async function upload(url,file,cb){
+  cb(30);var ok=false;
+  try{var r=await fetch(url,{method:'PUT',headers:{'Content-Type':'video/mp4','Content-Range':'bytes 0-'+(file.size-1)+'/'+file.size},body:file});ok=r.ok;}catch(e){ok=false;}
+  if(!ok){ // the browser could not reach TikTok directly: send it through our server instead
+    var t=tok();var r2=await fetch(NEON+'/tiktokup?u='+encodeURIComponent(url),{method:'POST',headers:{Authorization:'Bearer '+t.token,'Content-Type':'video/mp4'},body:file});
+    if(!r2.ok)throw new Error('Upload to TikTok failed.');
+  }
 }
 async function track(publishId){
   for(var i=0;i<60;i++){
@@ -314,11 +345,14 @@ async function track(publishId){
   }
   return 'processing';
 }
-async function sendIt(path,retryId){
+async function sendIt(){
   var inbox=$('mode').value==='inbox',disc=!inbox&&$('o-disc').checked;
-  var r=await api('post',{mode:inbox?'inbox':'direct',path:path,retry_id:retryId||undefined,title:$('title').value,privacy_level:inbox?undefined:$('privacy').value,
+  note('post-msg','Starting upload\u2026','warn');
+  var r=await api('init',{mode:inbox?'inbox':'direct',size:pickedFile.size,title:$('title').value,privacy_level:inbox?undefined:$('privacy').value,
     disable_comment:!$('o-comment').checked,disable_duet:!$('o-duet').checked,disable_stitch:!$('o-stitch').checked,
     brand_organic_toggle:disc&&$('o-own').checked,brand_content_toggle:disc&&$('o-brand').checked});
+  note('post-msg','Uploading\u2026','warn');
+  await upload(r.upload_url,pickedFile,prog);prog(100);
   note('post-msg','Sent. TikTok is processing the video\u2026','warn');
   var end=await track(r.publish_id);
   if(end==='waiting')note('post-msg','Sent to your TikTok inbox. Open TikTok, check the notification, review the video and caption, then publish it and choose Everyone.','ok');
@@ -326,15 +360,8 @@ async function sendIt(path,retryId){
   else note('post-msg','TikTok is still processing. Check the list below or the TikTok app in a few minutes.','warn');
 }
 $('b-post').onclick=async function(){
-  if(busy)return;busy=true;updateUi();prog(0);note('post-msg','Preparing video\u2026','warn');
-  try{
-    var prep=await sb.functions.invoke('social-post-video',{body:{action:'prepare'}});
-    if(prep.error||!prep.data||!prep.data.path)throw new Error('Could not prepare the upload.');
-    note('post-msg','Uploading\u2026','warn');
-    await upload(prep.data.path,prep.data.token,pickedFile,prog);
-    prog(100);
-    await sendIt(prep.data.path);
-  }catch(e){note('post-msg',e.message,'bad');}
+  if(busy)return;busy=true;updateUi();prog(0);
+  try{await sendIt();}catch(e){note('post-msg',e.message,'bad');}
   prog(null);busy=false;updateUi();loadHist();
 };
 async function loadHist(){
@@ -348,11 +375,7 @@ async function loadHist(){
       var pl=t.querySelector('.pill');pl.textContent=NEXT[p.status]||p.status;pl.className='pill '+(p.status==='failed'?'bad':p.status==='published'||p.status==='waiting'?'ok':'warn');
       d.appendChild(t);
       var c=document.createElement('small');c.textContent=(p.title||'(no caption)').slice(0,120)+(p.fail_reason?' \u2014 '+p.fail_reason:'');d.appendChild(c);
-      if(p.status==='failed'&&p.video_path&&!busy){
-        var b=document.createElement('button');b.className='sec';b.textContent='Retry';b.style.cssText='margin:.4rem 0 0 .5rem;padding:.3rem .7rem';
-        b.onclick=async function(){busy=true;updateUi();try{await sendIt(p.video_path,p.id);}catch(e){note('post-msg',e.message,'bad');}busy=false;updateUi();loadHist();};
-        d.appendChild(b);
-      }else if(p.status==='processing'&&p.publish_id){
+      if(p.status==='processing'&&p.publish_id){
         var b2=document.createElement('button');b2.className='sec';b2.textContent='Check status';b2.style.cssText='margin:.4rem 0 0 .5rem;padding:.3rem .7rem';
         b2.onclick=async function(){try{await track(p.publish_id);}catch(e){note('post-msg',e.message,'bad');}loadHist();};
         d.appendChild(b2);
@@ -363,7 +386,7 @@ async function loadHist(){
 }
 $('b-hist').onclick=loadHist;
 
-sb.auth.getSession().then(function(r){refresh(r.data.session);});
+refresh(tok());
 })();
 </script>
 </body>

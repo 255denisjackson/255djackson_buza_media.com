@@ -7,7 +7,7 @@
 // Runs every 30 minutes in GitHub Actions. No database is needed.
 import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, rmSync } from 'node:fs';
 
-const SITE = (process.env.SITE_URL || 'https://255denisjackson.github.io/255djackson_buza_media.com/').replace(/\/?$/, '/');
+const SITE = (process.env.SITE_URL || 'https://buzamedia.com/').replace(/\/?$/, '/');
 // Stories copied in from other publishers are short teasers. By default they get a page (so shared links show
 // a picture) but are asked NOT to be indexed. Set INDEX_AGGREGATED=1 to let Google index them too.
 const INDEX_AGGREGATED = process.env.INDEX_AGGREGATED === '1';

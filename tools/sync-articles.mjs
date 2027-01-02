@@ -12,9 +12,7 @@ import { mkdirSync, readFileSync, writeFileSync, readdirSync, existsSync } from 
 
 const DIR = 'data/articles', REMOVED = 'data/removed.json';
 const SOURCES = [
-  { name: 'Supabase (new)', kind: 'rest', url: 'https://liingyivheqmuosuxwvd.supabase.co', key: 'sb_publishable_jtLwjUFd9GeUInx7c9CkDg_B53KYB4-' },
-  { name: 'Supabase (original)', kind: 'rest', url: 'https://gxfwjicztemfpxfjbdqq.supabase.co', key: 'sb_publishable_zz-T8b1gItOWTM2R43t-jQ_--qts2s8' },
-  { name: 'Neon', kind: 'neon', url: 'https://br-raspy-field-bgzj5dy6-buzaapi.compute.c-9.eu-central-1.aws.neon.tech' },
+  { name: 'Neon', kind: 'neon', url: 'https://br-raspy-field-bgzj5dy6-buzaadmin.compute.c-9.eu-central-1.aws.neon.tech' },
 ];
 const COLS = ['id', 'short_code', 'slug', 'title', 'subtitle', 'body', 'category', 'author', 'tags', 'status', 'is_breaking', 'is_featured',
   'orientation', 'language', 'title_en', 'subtitle_en', 'body_en', 'image_url', 'image_width', 'image_height', 'video_url',

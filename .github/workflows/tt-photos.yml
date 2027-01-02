@@ -1,0 +1,36 @@
+# Sends Buza Media stories to the TikTok DRAFTS as picture posts (designed card). You open TikTok and post them yourself.
+# Runs 3 times a day (Tanzania time 07:00, 13:00, 18:00). Can also be run by hand. No betting stories.
+name: TikTok drafts
+
+on:
+  workflow_dispatch:
+    inputs:
+      count:
+        description: 'How many stories to send now'
+        default: '1'
+  schedule:
+    - cron: '0 4,10,15 * * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tt-photos
+  cancel-in-progress: false
+
+jobs:
+  drafts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install ffmpeg and fonts
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+      - name: Make pictures and send to TikTok drafts
+        env:
+          BUZA_ADMIN_PASSWORD: ${{ secrets.BUZA_ADMIN_PASSWORD }}
+          PER_RUN: ${{ github.event.inputs.count || '1' }}
+        run: node tools/tt-photos.mjs

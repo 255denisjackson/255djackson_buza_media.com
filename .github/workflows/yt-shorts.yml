@@ -1,0 +1,37 @@
+# Posts new Buza Media stories to YouTube as Shorts (picture + music + headline). No betting stories.
+# Runs 5 times a day (Tanzania time 06:00, 09:00, 12:00, 16:00, 20:00) and posts 1 story each time. Can also be run by hand.
+name: YouTube Shorts
+
+on:
+  workflow_dispatch:
+    inputs:
+      count:
+        description: 'How many stories to post now'
+        default: '1'
+  schedule:
+    - cron: '0 3,6,9,13,17 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: yt-shorts
+  cancel-in-progress: false
+
+jobs:
+  shorts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install ffmpeg and fonts
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+      - name: Make and post Shorts
+        env:
+          BUZA_ADMIN_PASSWORD: ${{ secrets.BUZA_ADMIN_PASSWORD }}
+          PER_RUN: ${{ github.event.inputs.count || '1' }}
+          DAILY_MAX: '6'
+        run: node tools/yt-shorts.mjs

@@ -33,7 +33,13 @@ jobs:
           node-version: 20
       - name: Save new stories in GitHub
         continue-on-error: true # a database problem must never stop the site from being published
+        env:
+          # Optional (Settings > Secrets and variables > Actions > Variables): the Google Sheet
+          # database backend. When set, published articles are copied from the Sheet first.
+          SHEET_API_URL: ${{ vars.SHEET_API_URL }}
+          SHEET_CSV_URL: ${{ vars.SHEET_CSV_URL }}
         run: |
+          node tools/sync-from-sheet.mjs
           node tools/sync-articles.mjs
           git config user.name "buza-media-bot"
           git config user.email "bot@users.noreply.github.com"

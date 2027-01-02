@@ -64,10 +64,8 @@
   }
   window.YTSched={show:function(){
     var p=$('panel-ytsched');if(!p)return;
-    if(!root){var st=document.createElement('style');st.textContent=CSS;document.head.appendChild(st);
-      p.innerHTML='<div class="admin-section"><div class="admin-section-title"><i class="ti ti-brand-youtube" aria-hidden="true"></i> YouTube schedule</div><div class="admin-section-sub">Videos you schedule from Video Studio upload to YouTube by themselves, 5 a day (12:00, 14:00, 16:00, 18:00, 20:00). When a day is full the next video goes to the next day. These 5 uploads also use the same daily YouTube allowance as the automatic news videos, so on a full day the automatic ones pause.</div><div style="margin:.2rem 0 .8rem;font-size:.82rem">If you see “token expired”, press <a class="btn btn-secondary" href="https://liingyivheqmuosuxwvd.supabase.co/functions/v1/youtube-auth" target="_blank" rel="noopener" style="display:inline-block;padding:.35rem .8rem;margin-left:.3rem">🔗 Reconnect YouTube</a> and allow both permissions.</div><div id="ys-body"></div></div>';
-      root=$('ys-body');}
-    root.innerHTML='<div class="ys-n">Loading…</div>';load();
-    if(timer)clearInterval(timer);timer=setInterval(function(){var pn=$('panel-ytsched');if(pn&&!pn.classList.contains('hidden')){if(!pn.querySelector('video'))load();}else{clearInterval(timer);timer=null;}},60000);
+    p.innerHTML='<div class="admin-section"><div class="admin-section-title"><i class="ti ti-brand-youtube" aria-hidden="true"></i> YouTube</div>'
+      +'<div class="admin-section-sub">YouTube now works straight from Video Studio: make a video and press &ldquo;Post to YouTube&rdquo;. It uploads to your channel and publishes at once. First connect your channel once on the YouTube page.</div>'
+      +'<div style="margin:.4rem 0 .8rem"><a class="btn btn-secondary" href="youtube.html" style="display:inline-block;padding:.5rem 1rem">🔗 Connect or manage YouTube</a></div></div>';
   }};
 })();
